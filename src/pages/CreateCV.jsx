@@ -5,7 +5,6 @@ import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import { useCV } from '../contexts/CVContext';
 import { useAuth } from '../contexts/AuthContext';
-import ModernTemplateThumbnail from '@/assets/modern-template.png';
 
 const { 
   FiUser, FiBriefcase, FiBook, FiCode, FiGlobe, FiPlus, FiTrash2, 
@@ -127,16 +126,33 @@ const CreateCV = () => {
         return (
           <div>
             <h3 className="text-xl font-semibold text-gray-900 mb-4">Choisissez un design pour votre CV</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div 
-                className={`border-4 rounded-lg overflow-hidden cursor-pointer transition-all ${formData.template === 'modern' ? 'border-blue-600' : 'border-transparent'}`}
+                className={`border-4 rounded-lg overflow-hidden cursor-pointer transition-all ${formData.template === 'modern' ? 'border-blue-600 ring-2 ring-blue-400' : 'border-gray-200'}`}
                 onClick={() => setFormData(prev => ({...prev, template: 'modern'}))}
               >
-                <img src={ModernTemplateThumbnail} alt="Modern CV Template" className="w-full h-auto" />
-                <p className="text-center font-medium p-2 bg-gray-50">Moderne</p>
+                <div className="bg-gray-100 h-40 flex items-center justify-center">
+                  <div className="w-3/4 h-32 bg-gradient-to-r from-blue-500 to-indigo-500 rounded transform -rotate-6"></div>
+                </div>
+                <p className="text-center font-medium p-2 bg-white">Moderne</p>
               </div>
-              <div className="border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center h-full">
-                <p className="text-gray-500">Autres designs bientôt disponibles</p>
+              <div 
+                className={`border-4 rounded-lg overflow-hidden cursor-pointer transition-all ${formData.template === 'classic' ? 'border-blue-600 ring-2 ring-blue-400' : 'border-gray-200'}`}
+                onClick={() => setFormData(prev => ({...prev, template: 'classic'}))}
+              >
+                <div className="bg-gray-100 h-40 flex items-center justify-center">
+                  <div className="w-3/4 h-32 bg-white border border-gray-300 rounded"></div>
+                </div>
+                <p className="text-center font-medium p-2 bg-white">Classique</p>
+              </div>
+              <div 
+                className={`border-4 rounded-lg overflow-hidden cursor-pointer transition-all ${formData.template === 'creative' ? 'border-blue-600 ring-2 ring-blue-400' : 'border-gray-200'}`}
+                onClick={() => setFormData(prev => ({...prev, template: 'creative'}))}
+              >
+                <div className="bg-gradient-to-r from-purple-100 to-indigo-100 h-40 flex items-center justify-center">
+                  <div className="w-3/4 h-32 bg-gradient-to-r from-purple-500 to-indigo-500 rounded-full"></div>
+                </div>
+                <p className="text-center font-medium p-2 bg-white">Créatif</p>
               </div>
             </div>
           </div>

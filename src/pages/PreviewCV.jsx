@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useCV } from '../contexts/CVContext';
 import ModernTemplate from '../components/cv_templates/ModernTemplate';
+import ClassicTemplate from '../components/cv_templates/ClassicTemplate';
+import CreativeTemplate from '../components/cv_templates/CreativeTemplate';
 import SafeIcon from '../common/SafeIcon';
 import * as FiIcons from 'react-icons/fi';
 
@@ -28,13 +30,17 @@ const PreviewCV = () => {
     switch (cvData.template) {
       case 'modern':
         return <ModernTemplate data={cvData} />;
+      case 'classic':
+        return <ClassicTemplate data={cvData} />;
+      case 'creative':
+        return <CreativeTemplate data={cvData} />;
       default:
-        return <p>Modèle non trouvé.</p>;
+        return <ModernTemplate data={cvData} />;
     }
   };
 
   return (
-    <div className="bg-gray-200 py-12 px-4">
+    <div className="bg-gray-100 py-12 px-4">
       <div className="max-w-5xl mx-auto">
         <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -65,7 +71,7 @@ const PreviewCV = () => {
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="shadow-2xl"
+          className="shadow-2xl rounded-lg overflow-hidden"
         >
           {/* A4 Aspect Ratio Container */}
           <div style={{ width: '100%', paddingBottom: '141.42%', position: 'relative' }}>
