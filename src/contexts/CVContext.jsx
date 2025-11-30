@@ -26,6 +26,10 @@ export const CVProvider = ({ children }) => {
     setCvHistory(prev => [newCV, ...prev]);
   };
 
+  const deleteCV = (cvId) => {
+    setCvHistory(prev => prev.filter(cv => cv.id !== cvId));
+  };
+
   const analyzeCV = (file) => {
     // Simulate AI analysis
     const analysis = {
@@ -71,6 +75,7 @@ export const CVProvider = ({ children }) => {
     analysisResult,
     cvHistory,
     saveCV,
+    deleteCV,
     analyzeCV,
     generateCV,
     adaptCVToJob,
