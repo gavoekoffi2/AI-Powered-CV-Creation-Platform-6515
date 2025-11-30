@@ -1,170 +1,110 @@
+// src/components/cv_templates/CreativeTemplate.jsx
 import React from 'react';
-import SafeIcon from '../../common/SafeIcon';
 import * as FiIcons from 'react-icons/fi';
+import SafeIcon from '../../common/SafeIcon';
 
-const { FiMail, FiPhone, FiMapPin, FiGlobe, FiBriefcase, FiBook, FiCode, FiHeart } = FiIcons;
+const { FiMail, FiPhone, FiMapPin, FiLinkedin, FiTwitter, FiAward, FiBriefcase, FiCpu, FiBookOpen } = FiIcons;
 
-const CreativeTemplate = ({ data }) => {
-  const { personalInfo, summary, experience, education, skills, languages } = data;
+const CreativeTemplate = ({ cvData }) => {
+    if (!cvData) return <div className="text-center p-8 text-gray-500">Aucune donnée de CV disponible.</div>;
 
-  return (
-    <div className="w-full h-full bg-gradient-to-br from-purple-50 to-indigo-100 font-sans text-gray-800 p-8">
-      {/* Header with Photo */}
-      <div className="flex items-center mb-8">
-        <div className="w-32 h-32 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center relative overflow-hidden">
-          {personalInfo.photo ? (
-            <img src={personalInfo.photo} alt="Profile" className="w-full h-full object-cover" />
-          ) : (
-            <div className="text-white text-4xl font-bold">{personalInfo.firstName.charAt(0)}{personalInfo.lastName.charAt(0)}</div>
-          )}
-          <div className="absolute inset-0 rounded-full border-4 border-white"></div>
-        </div>
-        <div className="ml-6">
-          <h1 className="text-4xl font-bold text-gray-900">{personalInfo.firstName} {personalInfo.lastName}</h1>
-          <p className="text-2xl text-purple-600 mt-1">{personalInfo.title}</p>
-          <div className="flex flex-wrap gap-4 mt-3">
-            {personalInfo.email && (
-              <div className="flex items-center bg-white px-3 py-1 rounded-full shadow-sm">
-                <SafeIcon icon={FiMail} className="w-4 h-4 text-purple-600 mr-2" />
-                <span className="text-sm">{personalInfo.email}</span>
-              </div>
-            )}
-            {personalInfo.phone && (
-              <div className="flex items-center bg-white px-3 py-1 rounded-full shadow-sm">
-                <SafeIcon icon={FiPhone} className="w-4 h-4 text-purple-600 mr-2" />
-                <span className="text-sm">{personalInfo.phone}</span>
-              </div>
-            )}
-            {personalInfo.address && (
-              <div className="flex items-center bg-white px-3 py-1 rounded-full shadow-sm">
-                <SafeIcon icon={FiMapPin} className="w-4 h-4 text-purple-600 mr-2" />
-                <span className="text-sm">{personalInfo.address}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+    const { personalInfo, summary, experience, education, skills } = cvData;
 
-      <div className="grid grid-cols-3 gap-6">
-        {/* Left Column - Skills & Languages */}
-        <div className="col-span-1 space-y-6">
-          {/* Skills */}
-          {skills.length > 0 && (
-            <section className="bg-white rounded-xl p-5 shadow-md">
-              <h2 className="text-lg font-bold text-purple-700 mb-3 flex items-center">
-                <SafeIcon icon={FiCode} className="w-5 h-5 mr-2" />
-                COMPÉTENCES
-              </h2>
-              <div className="space-y-3">
-                {skills.map((skill, index) => (
-                  <div key={index}>
-                    <div className="flex justify-between mb-1">
-                      <span className="font-medium">{skill.name}</span>
-                      <span className="text-sm text-gray-600">{skill.level}/5</span>
+    return (
+        <div className="bg-white rounded-lg shadow-2xl flex max-w-4xl mx-auto font-serif">
+            {/* Sidebar */}
+            <aside className="w-1/3 bg-gradient-to-br from-gray-800 to-gray-900 text-white p-8">
+                <div className="text-center mb-10">
+                    <div className="w-24 h-24 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4 ring-4 ring-indigo-500">
+                         <span className="text-4xl font-bold text-white">{personalInfo?.firstName?.[0]}{personalInfo?.lastName?.[0]}</span>
                     </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div 
-                        className="bg-gradient-to-r from-purple-500 to-indigo-500 h-2 rounded-full" 
-                        style={{ width: `${skill.level * 20}%` }}
-                      ></div>
+                    <h1 className="text-2xl font-bold">{personalInfo?.firstName} {personalInfo?.lastName}</h1>
+                    <h2 className="text-md text-indigo-400 font-medium">{personalInfo?.title}</h2>
+                </div>
+
+                <div className="space-y-6">
+                    <div>
+                        <h3 className="text-lg font-semibold text-indigo-400 uppercase tracking-wider mb-3">Contact</h3>
+                        <ul className="space-y-2 text-sm text-gray-300">
+                            <li className="flex items-start"><SafeIcon icon={FiMail} className="mr-3 mt-1 text-indigo-400" /> {personalInfo?.email}</li>
+                            <li className="flex items-start"><SafeIcon icon={FiPhone} className="mr-3 mt-1 text-indigo-400" /> {personalInfo?.phone}</li>
+                            <li className="flex items-start"><SafeIcon icon={FiMapPin} className="mr-3 mt-1 text-indigo-400" /> {personalInfo?.address}</li>
+                             {personalInfo?.linkedin && <li className="flex items-start"><SafeIcon icon={FiLinkedin} className="mr-3 mt-1 text-indigo-400" /> {personalInfo.linkedin}</li>}
+                            {personalInfo?.twitter && <li className="flex items-start"><SafeIcon icon={FiTwitter} className="mr-3 mt-1 text-indigo-400" /> {personalInfo.twitter}</li>}
+                        </ul>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
 
-          {/* Languages */}
-          {languages.length > 0 && (
-            <section className="bg-white rounded-xl p-5 shadow-md">
-              <h2 className="text-lg font-bold text-purple-700 mb-3">LANGUES</h2>
-              <div className="space-y-3">
-                {languages.map((lang, index) => (
-                  <div key={index} className="flex justify-between">
-                    <span className="font-medium">{lang.name}</span>
-                    <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded-full text-xs">
-                      {lang.level}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+                    {skills && skills.length > 0 && (
+                        <div>
+                            <h3 className="text-lg font-semibold text-indigo-400 uppercase tracking-wider mb-3">Compétences</h3>
+                            <ul className="space-y-2 text-sm">
+                                {skills.map((skill, index) => (
+                                    <li key={index} className="flex items-center">
+                                        <SafeIcon icon={FiCpu} className="mr-2 text-indigo-400" />
+                                        <span>{skill.name}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </div>
+            </aside>
 
-          {/* Hobbies */}
-          {personalInfo.hobbies && (
-            <section className="bg-white rounded-xl p-5 shadow-md">
-              <h2 className="text-lg font-bold text-purple-700 mb-3 flex items-center">
-                <SafeIcon icon={FiHeart} className="w-5 h-5 mr-2" />
-                CENTRES D'INTÉRÊT
-              </h2>
-              <p className="text-sm">{personalInfo.hobbies}</p>
-            </section>
-          )}
+            {/* Main Content */}
+            <main className="w-2/3 p-10">
+                {summary && (
+                    <section className="mb-8">
+                        <h3 className="text-2xl font-bold text-gray-800 flex items-center mb-4">
+                            <SafeIcon icon={FiAward} className="mr-3 text-indigo-600" />
+                            Profil
+                        </h3>
+                        <p className="text-gray-700 leading-relaxed text-justify">{summary}</p>
+                    </section>
+                )}
+
+                {experience && experience.length > 0 && (
+                    <section className="mb-8">
+                       <h3 className="text-2xl font-bold text-gray-800 flex items-center mb-4">
+                            <SafeIcon icon={FiBriefcase} className="mr-3 text-indigo-600" />
+                           Expérience
+                        </h3>
+                        <div className="space-y-6">
+                            {experience.map((exp, index) => (
+                                <div key={index} className="pl-4 border-l-4 border-indigo-500">
+                                    <h4 className="text-lg font-semibold text-gray-800">{exp.position}</h4>
+                                    <div className="flex justify-between items-baseline mb-1">
+                                         <p className="text-md text-gray-600 font-medium">{exp.company}</p>
+                                         <p className="text-sm text-gray-500">{exp.startDate} - {exp.endDate}</p>
+                                    </div>
+                                    <ul className="list-disc list-inside text-gray-700 space-y-1 text-sm pl-2">
+                                        {exp.responsibilities.split('\n').map((item, i) => item && <li key={i}>{item}</li>)}
+                                    </ul>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                 {education && education.length > 0 && (
+                     <section>
+                       <h3 className="text-2xl font-bold text-gray-800 flex items-center mb-4">
+                            <SafeIcon icon={FiBookOpen} className="mr-3 text-indigo-600" />
+                           Éducation
+                        </h3>
+                        <div className="space-y-4">
+                            {education.map((edu, index) => (
+                                <div key={index} className="pl-4 border-l-4 border-indigo-500">
+                                    <h4 className="text-lg font-semibold text-gray-800">{edu.degree}</h4>
+                                    <p className="text-md text-gray-600 font-medium">{edu.institution}</p>
+                                    <p className="text-sm text-gray-500">{edu.year}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+            </main>
         </div>
-
-        {/* Right Column - Summary, Experience, Education */}
-        <div className="col-span-2 space-y-6">
-          {/* Summary */}
-          {summary && (
-            <section className="bg-white rounded-xl p-5 shadow-md">
-              <h2 className="text-lg font-bold text-purple-700 mb-3">À PROPOS DE MOI</h2>
-              <p className="text-sm leading-relaxed">{summary}</p>
-            </section>
-          )}
-
-          {/* Experience */}
-          {experience.length > 0 && (
-            <section className="bg-white rounded-xl p-5 shadow-md">
-              <h2 className="text-lg font-bold text-purple-700 mb-3 flex items-center">
-                <SafeIcon icon={FiBriefcase} className="w-5 h-5 mr-2" />
-                EXPÉRIENCE PROFESSIONNELLE
-              </h2>
-              <div className="space-y-5">
-                {experience.map((exp, index) => (
-                  <div key={index} className="relative pl-6 border-l-2 border-purple-200">
-                    <div className="absolute -left-2.5 top-1 w-4 h-4 bg-purple-500 rounded-full"></div>
-                    <div className="flex justify-between">
-                      <h3 className="font-bold text-lg">{exp.position}</h3>
-                      <span className="text-sm text-gray-600 bg-purple-100 px-2 py-1 rounded">
-                        {exp.startDate} - {exp.endDate}
-                      </span>
-                    </div>
-                    <p className="text-purple-600 font-medium">{exp.company}</p>
-                    <p className="text-sm mt-2">{exp.description}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Education */}
-          {education.length > 0 && (
-            <section className="bg-white rounded-xl p-5 shadow-md">
-              <h2 className="text-lg font-bold text-purple-700 mb-3 flex items-center">
-                <SafeIcon icon={FiBook} className="w-5 h-5 mr-2" />
-                FORMATION
-              </h2>
-              <div className="space-y-5">
-                {education.map((edu, index) => (
-                  <div key={index} className="relative pl-6 border-l-2 border-purple-200">
-                    <div className="absolute -left-2.5 top-1 w-4 h-4 bg-purple-500 rounded-full"></div>
-                    <div className="flex justify-between">
-                      <h3 className="font-bold text-lg">{edu.degree}</h3>
-                      <span className="text-sm text-gray-600 bg-purple-100 px-2 py-1 rounded">
-                        {edu.startDate} - {edu.endDate}
-                      </span>
-                    </div>
-                    <p className="text-purple-600 font-medium">{edu.institution}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+    );
 };
 
 export default CreativeTemplate;

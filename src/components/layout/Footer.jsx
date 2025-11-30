@@ -16,7 +16,7 @@ const Footer = () => {
                             <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
                                 <span className="text-white font-bold text-sm">CV</span>
                             </div>
-                            <span className="text-xl font-bold">CV Intelligence</span>
+                            <span className="text-xl font-bold">Pro Job Copilot</span>
                         </div>
                         <p className="text-gray-300 mb-4 max-w-md">
                             La première plateforme africaine de création de CV intelligents. Créez, analysez et optimisez vos CV avec l'intelligence artificielle.
@@ -51,7 +51,7 @@ const Footer = () => {
                         <div className="space-y-3">
                             <div className="flex items-center space-x-3">
                                 <SafeIcon icon={FiMail} className="w-4 h-4 text-blue-400" />
-                                <span className="text-gray-300">contact@cvintelligence.tg</span>
+                                <span className="text-gray-300">contact@projobcopilot.tg</span>
                             </div>
                             <div className="flex items-center space-x-3">
                                 <SafeIcon icon={FiPhone} className="w-4 h-4 text-blue-400" />
@@ -66,7 +66,7 @@ const Footer = () => {
                 </div>
 
                 <div className="border-t border-gray-800 mt-8 pt-8 flex flex-col md:flex-row justify-between items-center">
-                    <p className="text-gray-400 text-sm">© 2024 CV Intelligence. Tous droits réservés.</p>
+                    <p className="text-gray-400 text-sm">© 2024 Pro Job Copilot. Tous droits réservés.</p>
                     <div className="flex space-x-6 mt-4 md:mt-0">
                         <Link to="/privacy" className="text-gray-400 hover:text-white text-sm transition-colors">Confidentialité</Link>
                         <Link to="/terms" className="text-gray-400 hover:text-white text-sm transition-colors">Conditions d'utilisation</Link>
