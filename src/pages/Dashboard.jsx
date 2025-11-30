@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import { useAuth } from '../contexts/AuthContext';
@@ -8,12 +8,13 @@ import { useCV } from '../contexts/CVContext';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
-const { FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar, FiStar, FiEye } = FiIcons;
+const { FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar, FiStar, FiEye, FiLogOut } = FiIcons;
 
 const Dashboard = () => {
-    const { user } = useAuth();
-    const { cvHistory } = useCV();
+    const { user, logout } = useAuth();
+    const { cvHistory, deleteCV } = useCV();
     const [selectedCV, setSelectedCV] = useState(null);
+    const navigate = useNavigate();
 
     const stats = [
         { title: 'CV créés', value: cvHistory.length, icon: FiFileText, color: 'bg-blue-500' },
@@ -30,6 +31,20 @@ const Dashboard = () => {
         link.click();
     };
 
+    const handleDelete = (cvId) => {
+        if (window.confirm('Are you sure you want to delete this CV?')) {
+            deleteCV(cvId);
+            if (selectedCV?.id === cvId) {
+                setSelectedCV(null);
+            }
+        }
+    };
+
+    const handleLogout = () => {
+        logout();
+        navigate('/auth');
+    };
+
     return (
         <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -37,10 +52,20 @@ const Dashboard = () => {
                 <motion.div
                     initial={{ opacity: 0, y: 30 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="mb-8"
+                    className="mb-8 flex justify-between items-center"
                 >
-                    <h1 className="text-3xl font-bold text-gray-900">Bienvenue, {user?.name}</h1>
-                    <p className="text-gray-600 mt-2">Gérez vos CV et suivez vos performances</p>
+                    <div>
+                        <h1 className="text-3xl font-bold text-gray-900">Bienvenue, {user?.name}</h1>
+                        <p className="text-gray-600 mt-2">Gérez vos CV et suivez vos performances</p>
+                    </div>
+                    <div className="flex items-center space-x-4">
+                        <Link to="/profile" className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
+                            <SafeIcon icon={FiUser} className="w-6 h-6" />
+                        </Link>
+                        <button onClick={handleLogout} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
+                            <SafeIcon icon={FiLogOut} className="w-6 h-6" />
+                        </button>
+                    </div>
                 </motion.div>
 
                 {/* Stats */}
@@ -115,7 +140,7 @@ const Dashboard = () => {
                                                 <button onClick={(e) => e.stopPropagation()} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
                                                     <SafeIcon icon={FiEdit} className="w-4 h-4" />
                                                 </button>
-                                                <button onClick={(e) => e.stopPropagation()} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
+                                                <button onClick={(e) => { e.stopPropagation(); handleDelete(cv.id); }} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
                                                     <SafeIcon icon={FiTrash2} className="w-4 h-4" />
                                                 </button>
                                             </div>

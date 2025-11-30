@@ -21,8 +21,30 @@ const Auth = () => {
     setError('');
   };
 
+  const validateForm = () => {
+    if (!formData.email) {
+      setError('L\'email est requis.');
+      return false;
+    }
+    if (!formData.password) {
+      setError('Le mot de passe est requis.');
+      return false;
+    }
+    if (formData.password.length < 8) {
+        setError('Le mot de passe doit contenir au moins 8 caractères.');
+        return false;
+    }
+    if (!isLogin && !formData.name) {
+      setError('Le nom complet est requis.');
+      return false;
+    }
+    return true;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!validateForm()) return;
+
     setLoading(true);
     setError('');
 
@@ -37,7 +59,7 @@ const Auth = () => {
       if (result.success) {
         navigate('/dashboard');
       } else {
-        setError(result.error || 'Une erreur est survenue');
+        setError(result.error || 'Une erreur est survenue.');
       }
     } catch (err) {
       setError('Une erreur est survenue. Veuillez réessayer.');
