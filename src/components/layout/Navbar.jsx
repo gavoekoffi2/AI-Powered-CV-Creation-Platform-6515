@@ -41,7 +41,7 @@ const Navbar = () => {
             <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
               <span className="text-white font-bold text-sm">CV</span>
             </div>
-            <span className="text-xl font-bold text-gray-900">CV Intelligence</span>
+            <span className="text-xl font-bold text-gray-900">Pro Job Copilot</span>
           </Link>
 
           {/* Desktop Navigation */}

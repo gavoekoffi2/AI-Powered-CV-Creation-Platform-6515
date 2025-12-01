@@ -65,7 +65,7 @@ const AdminDashboard = () => {
                     className="mb-8"
                 >
                     <h1 className="text-3xl font-bold text-gray-900">Tableau de bord Administrateur</h1>
-                    <p className="text-gray-600 mt-2">Gérez votre plateforme CV Intelligence</p>
+                    <p className="text-gray-600 mt-2">Gérez votre plateforme Pro Job Copilot</p>
                 </motion.div>
 
                 {/* Tabs */}
@@ -271,7 +271,7 @@ const AdminDashboard = () => {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">Email de contact</label>
-                                    <input type="email" defaultValue="contact@cvintelligence.tg" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                                    <input type="email" defaultValue="contact@projobcopilot.tg" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">Maintenance mode</label>
