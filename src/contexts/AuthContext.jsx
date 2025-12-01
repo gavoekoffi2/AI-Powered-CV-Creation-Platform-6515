@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import * as api from '../api';
 
 const AuthContext = createContext();
 
@@ -13,31 +14,51 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [token, setToken] = useState(null);
 
-    useEffect(() => {
-        // Simulate auth check
-        const storedUser = localStorage.getItem('user');
-        if (storedUser) {
-            setUser(JSON.parse(storedUser));
+
+    const fetchUser = useCallback(async () => {
+        const storedToken = localStorage.getItem('token');
+        if (storedToken) {
+            setToken(storedToken);
+            try {
+                const response = await api.getProfile(storedToken);
+                if (response.success) {
+                    setUser(response.data.user);
+                } else {
+                    localStorage.removeItem('token');
+                    setToken(null)
+                }
+            } catch (error) {
+                localStorage.removeItem('token');
+                setToken(null)
+            }
         }
         setLoading(false);
     }, []);
 
+    useEffect(() => {
+        fetchUser();
+    }, [fetchUser]);
+
     const login = async (email, password) => {
         setLoading(true);
         try {
-            // Simulate API call
-            const userData = {
-                id: '1',
-                email,
-                name: 'Utilisateur Test',
-                isAdmin: email === 'admin@cvai.com'
-            };
-            setUser(userData);
-            localStorage.setItem('user', JSON.stringify(userData));
-            return { success: true };
+            const response = await api.login(email, password);
+            if (response.success) {
+                setUser(response.data.user);
+                setToken(response.data.token);
+                localStorage.setItem('token', response.data.token);
+                return {
+                    success: true
+                };
+            }
+            return response;
         } catch (error) {
-            return { success: false, error: error.message };
+            return {
+                success: false,
+                error: error.message || 'An unexpected error occurred.'
+            };
         } finally {
             setLoading(false);
         }
@@ -46,12 +67,21 @@ export const AuthProvider = ({ children }) => {
     const register = async (userData) => {
         setLoading(true);
         try {
-            const newUser = { id: Date.now().toString(), ...userData, isAdmin: false };
-            setUser(newUser);
-            localStorage.setItem('user', JSON.stringify(newUser));
-            return { success: true };
+            const response = await api.register(userData);
+            if (response.success) {
+                setUser(response.data.user);
+                setToken(response.data.token);
+                localStorage.setItem('token', response.data.token);
+                return {
+                    success: true
+                };
+            }
+            return response;
         } catch (error) {
-            return { success: false, error: error.message };
+            return {
+                success: false,
+                error: error.message || 'An unexpected error occurred.'
+            };
         } finally {
             setLoading(false);
         }
@@ -59,15 +89,18 @@ export const AuthProvider = ({ children }) => {
 
     const logout = () => {
         setUser(null);
-        localStorage.removeItem('user');
+        setToken(null);
+        localStorage.removeItem('token');
     };
 
     const value = {
         user,
+        token,
         login,
         register,
         logout,
-        loading
+        loading,
+        isAuthenticated: !!token,
     };
 
     return (
