@@ -6,6 +6,8 @@ import SafeIcon from '../../common/SafeIcon';
 const { FiFacebook, FiTwitter, FiLinkedin, FiMail, FiPhone, FiMapPin } = FiIcons;
 
 const Footer = () => {
+    const currentYear = new Date().getFullYear();
+
     return (
         <footer className="bg-gray-900 text-white">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -22,13 +24,13 @@ const Footer = () => {
                             La première plateforme africaine de création de CV intelligents. Créez, analysez et optimisez vos CV avec l'intelligence artificielle.
                         </p>
                         <div className="flex space-x-4">
-                            <a href="#" className="text-gray-400 hover:text-white transition-colors">
+                            <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center text-gray-400 hover:bg-blue-600 hover:text-white transition-all">
                                 <SafeIcon icon={FiFacebook} className="w-5 h-5" />
                             </a>
-                            <a href="#" className="text-gray-400 hover:text-white transition-colors">
+                            <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center text-gray-400 hover:bg-blue-400 hover:text-white transition-all">
                                 <SafeIcon icon={FiTwitter} className="w-5 h-5" />
                             </a>
-                            <a href="#" className="text-gray-400 hover:text-white transition-colors">
+                            <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center text-gray-400 hover:bg-blue-700 hover:text-white transition-all">
                                 <SafeIcon icon={FiLinkedin} className="w-5 h-5" />
                             </a>
                         </div>
@@ -49,14 +51,14 @@ const Footer = () => {
                     <div>
                         <h3 className="text-lg font-semibold mb-4">Contact</h3>
                         <div className="space-y-3">
-                            <div className="flex items-center space-x-3">
+                            <a href="mailto:contact@cvintelligence.tg" className="flex items-center space-x-3 text-gray-300 hover:text-white transition-colors">
                                 <SafeIcon icon={FiMail} className="w-4 h-4 text-blue-400" />
-                                <span className="text-gray-300">contact@cvintelligence.tg</span>
-                            </div>
-                            <div className="flex items-center space-x-3">
+                                <span>contact@cvintelligence.tg</span>
+                            </a>
+                            <a href="tel:+22890000000" className="flex items-center space-x-3 text-gray-300 hover:text-white transition-colors">
                                 <SafeIcon icon={FiPhone} className="w-4 h-4 text-blue-400" />
-                                <span className="text-gray-300">+228 XX XX XX XX</span>
-                            </div>
+                                <span>+228 90 00 00 00</span>
+                            </a>
                             <div className="flex items-center space-x-3">
                                 <SafeIcon icon={FiMapPin} className="w-4 h-4 text-blue-400" />
                                 <span className="text-gray-300">Lomé, Togo</span>
@@ -66,7 +68,7 @@ const Footer = () => {
                 </div>
 
                 <div className="border-t border-gray-800 mt-8 pt-8 flex flex-col md:flex-row justify-between items-center">
-                    <p className="text-gray-400 text-sm">© 2024 CV Intelligence. Tous droits réservés.</p>
+                    <p className="text-gray-400 text-sm">&copy; {currentYear} CV Intelligence. Tous droits réservés.</p>
                     <div className="flex space-x-6 mt-4 md:mt-0">
                         <Link to="/privacy" className="text-gray-400 hover:text-white text-sm transition-colors">Confidentialité</Link>
                         <Link to="/terms" className="text-gray-400 hover:text-white text-sm transition-colors">Conditions d'utilisation</Link>
