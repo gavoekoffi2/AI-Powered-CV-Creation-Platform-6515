@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
@@ -7,32 +7,46 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCV } from '../contexts/CVContext';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
+import ModernTemplate from '../components/cv_templates/ModernTemplate';
+import ClassicTemplate from '../components/cv_templates/ClassicTemplate';
+import CreativeTemplate from '../components/cv_templates/CreativeTemplate';
+import { downloadCVAsPDF } from '../lib/pdfGenerator';
 
-const { FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar, FiStar, FiEye, FiLogOut } = FiIcons;
+const { FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar, FiStar, FiEye, FiLogOut, FiLoader } = FiIcons;
 
 const Dashboard = () => {
     const { user, logout } = useAuth();
-    const { cvHistory, deleteCV } = useCV();
+    const { cvHistory, deleteCV, setCvData } = useCV();
     const [selectedCV, setSelectedCV] = useState(null);
+    const [downloading, setDownloading] = useState(false);
     const navigate = useNavigate();
+    const cvRef = useRef(null);
 
+    const paidCount = cvHistory.filter(cv => cv.isPaid).length;
     const stats = [
         { title: 'CV créés', value: cvHistory.length, icon: FiFileText, color: 'bg-blue-500' },
-        { title: 'Téléchargements', value: cvHistory.filter(cv => cv.isPaid).length, icon: FiDownload, color: 'bg-green-500' },
-        { title: 'Score moyen', value: '85/100', icon: FiTrendingUp, color: 'bg-purple-500' },
-        { title: 'Analyses', value: '12', icon: FiStar, color: 'bg-orange-500' }
+        { title: 'Téléchargements', value: paidCount, icon: FiDownload, color: 'bg-green-500' },
+        { title: 'Score moyen', value: cvHistory.length > 0 ? '85/100' : '-', icon: FiTrendingUp, color: 'bg-purple-500' },
+        { title: 'Analyses', value: cvHistory.length > 0 ? cvHistory.length : '0', icon: FiStar, color: 'bg-orange-500' }
     ];
-    
-    const handleDownload = (cv) => {
-        // Simulate PDF download
-        const link = document.createElement('a');
-        link.href = '#';
-        link.download = `CV-${cv.personalInfo?.firstName}-${cv.personalInfo?.lastName}.pdf`;
-        link.click();
+
+    const handleDownload = async (cv) => {
+        if (!cvRef.current) return;
+        setDownloading(true);
+        setSelectedCV(cv);
+        // Wait for render
+        setTimeout(async () => {
+            try {
+                await downloadCVAsPDF(cvRef.current, cv);
+            } catch (err) {
+                console.error('Erreur PDF:', err);
+            }
+            setDownloading(false);
+        }, 500);
     };
 
     const handleDelete = (cvId) => {
-        if (window.confirm('Are you sure you want to delete this CV?')) {
+        if (window.confirm('Êtes-vous sûr de vouloir supprimer ce CV ?')) {
             deleteCV(cvId);
             if (selectedCV?.id === cvId) {
                 setSelectedCV(null);
@@ -40,13 +54,37 @@ const Dashboard = () => {
         }
     };
 
+    const handleEdit = (cv) => {
+        setCvData(cv);
+        navigate('/create-cv');
+    };
+
     const handleLogout = () => {
         logout();
         navigate('/auth');
     };
 
+    const renderTemplate = (cv) => {
+        if (!cv) return null;
+        switch (cv.template) {
+            case 'modern': return <ModernTemplate data={cv} />;
+            case 'classic': return <ClassicTemplate data={cv} />;
+            case 'creative': return <CreativeTemplate data={cv} />;
+            default: return <ModernTemplate data={cv} />;
+        }
+    };
+
     return (
         <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
+            {/* Hidden CV for PDF generation */}
+            {selectedCV && (
+                <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
+                    <div ref={cvRef} style={{ width: '794px', minHeight: '1123px', background: 'white' }}>
+                        {renderTemplate(selectedCV)}
+                    </div>
+                </div>
+            )}
+
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 {/* Header */}
                 <motion.div
@@ -59,10 +97,10 @@ const Dashboard = () => {
                         <p className="text-gray-600 mt-2">Gérez vos CV et suivez vos performances</p>
                     </div>
                     <div className="flex items-center space-x-4">
-                        <Link to="/profile" className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
+                        <Link to="/profile" className="p-2 text-gray-600 hover:text-blue-600 transition-colors" title="Mon profil">
                             <SafeIcon icon={FiUser} className="w-6 h-6" />
                         </Link>
-                        <button onClick={handleLogout} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
+                        <button onClick={handleLogout} className="p-2 text-gray-600 hover:text-red-600 transition-colors" title="Déconnexion">
                             <SafeIcon icon={FiLogOut} className="w-6 h-6" />
                         </button>
                     </div>
@@ -108,7 +146,7 @@ const Dashboard = () => {
 
                         {cvHistory.length > 0 ? (
                             <div className="space-y-4">
-                                {cvHistory.map((cv, index) => (
+                                {cvHistory.map((cv) => (
                                     <div
                                         key={cv.id}
                                         className={`border rounded-lg p-4 cursor-pointer transition-colors ${selectedCV?.id === cv.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
@@ -129,18 +167,16 @@ const Dashboard = () => {
                                                 </div>
                                             </div>
                                             <div className="flex items-center space-x-2">
-                                                <button onClick={(e) => { e.stopPropagation(); setSelectedCV(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
+                                                <button onClick={(e) => { e.stopPropagation(); setSelectedCV(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors" title="Aperçu">
                                                     <SafeIcon icon={FiEye} className="w-4 h-4" />
                                                 </button>
-                                                {cv.isPaid && (
-                                                    <button onClick={(e) => { e.stopPropagation(); handleDownload(cv); }} className="p-2 text-gray-600 hover:text-green-600 transition-colors">
-                                                        <SafeIcon icon={FiDownload} className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                                <button onClick={(e) => e.stopPropagation()} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
+                                                <button onClick={(e) => { e.stopPropagation(); handleDownload(cv); }} className="p-2 text-gray-600 hover:text-green-600 transition-colors" title="Télécharger PDF" disabled={downloading}>
+                                                    <SafeIcon icon={downloading ? FiLoader : FiDownload} className={`w-4 h-4 ${downloading ? 'animate-spin' : ''}`} />
+                                                </button>
+                                                <button onClick={(e) => { e.stopPropagation(); handleEdit(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors" title="Modifier">
                                                     <SafeIcon icon={FiEdit} className="w-4 h-4" />
                                                 </button>
-                                                <button onClick={(e) => { e.stopPropagation(); handleDelete(cv.id); }} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
+                                                <button onClick={(e) => { e.stopPropagation(); handleDelete(cv.id); }} className="p-2 text-gray-600 hover:text-red-600 transition-colors" title="Supprimer">
                                                     <SafeIcon icon={FiTrash2} className="w-4 h-4" />
                                                 </button>
                                             </div>
@@ -172,7 +208,11 @@ const Dashboard = () => {
                             <div className="space-y-6">
                                 <div className="text-center">
                                     <div className="w-20 h-20 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                                        <SafeIcon icon={FiUser} className="w-10 h-10 text-white" />
+                                        {selectedCV.personalInfo?.photo ? (
+                                            <img src={selectedCV.personalInfo.photo} alt="Photo" className="w-full h-full rounded-full object-cover" />
+                                        ) : (
+                                            <SafeIcon icon={FiUser} className="w-10 h-10 text-white" />
+                                        )}
                                     </div>
                                     <h3 className="text-lg font-semibold text-gray-900">{selectedCV.personalInfo?.firstName} {selectedCV.personalInfo?.lastName}</h3>
                                     <p className="text-blue-600 font-medium">{selectedCV.personalInfo?.title}</p>
@@ -180,7 +220,7 @@ const Dashboard = () => {
                                 <div className="space-y-4">
                                     <div>
                                         <h4 className="font-semibold text-gray-900 mb-2">Résumé professionnel</h4>
-                                        <p className="text-sm text-gray-600">{selectedCV.summary}</p>
+                                        <p className="text-sm text-gray-600">{selectedCV.summary || 'Aucun résumé'}</p>
                                     </div>
                                     {selectedCV.experience && selectedCV.experience.length > 0 && (
                                         <div>
@@ -209,19 +249,13 @@ const Dashboard = () => {
                                     )}
                                 </div>
                                 <div className="space-y-2">
-                                    {!selectedCV.isPaid ? (
-                                        <Link to="/payment" className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors text-center block">
-                                            Télécharger (500 FCFA)
-                                        </Link>
-                                    ) : (
-                                        <button onClick={() => handleDownload(selectedCV)} className="w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700 transition-colors flex items-center justify-center space-x-2">
-                                            <SafeIcon icon={FiDownload} className="w-4 h-4" />
-                                            <span>Télécharger PDF</span>
-                                        </button>
-                                    )}
-                                    <Link to="/update-cv" className="w-full border border-blue-600 text-blue-600 py-3 rounded-lg font-medium hover:bg-blue-50 transition-colors text-center block">
+                                    <button onClick={() => handleDownload(selectedCV)} disabled={downloading} className="w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700 transition-colors flex items-center justify-center space-x-2 disabled:opacity-50">
+                                        <SafeIcon icon={downloading ? FiLoader : FiDownload} className={`w-4 h-4 ${downloading ? 'animate-spin' : ''}`} />
+                                        <span>{downloading ? 'Génération...' : 'Télécharger PDF'}</span>
+                                    </button>
+                                    <button onClick={() => handleEdit(selectedCV)} className="w-full border border-blue-600 text-blue-600 py-3 rounded-lg font-medium hover:bg-blue-50 transition-colors text-center block">
                                         Modifier
-                                    </Link>
+                                    </button>
                                 </div>
                             </div>
                         ) : (
