@@ -1,280 +1,407 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { useCV } from '../contexts/CVContext';
-import { format } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import { useToast } from '../contexts/ToastContext';
+import { getCVLabel, getCompleteness, safeDate } from '../utils/cv';
+import { CV_PRICE_LABEL } from '../config/constants';
 
-const { FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar, FiStar, FiEye, FiLogOut } = FiIcons;
+const {
+  FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar,
+  FiCheckCircle, FiEye, FiCopy, FiMail, FiTarget,
+} = FiIcons;
 
+const formatDate = (value) => {
+  const date = safeDate(value);
+  // `format(new Date(cv.createdAt))` lançait une RangeError sur une date
+  // manquante ou corrompue, ce qui suffisait à faire disparaître tout le
+  // tableau de bord.
+  return date ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }).format(date) : '—';
+};
+
+const QUICK_ACTIONS = [
+  { to: '/create-cv', icon: FiPlus, color: 'text-blue-600 hover:border-blue-500 hover:bg-blue-50', title: 'Créer un CV', description: 'Nouveau CV guidé' },
+  { to: '/analyze-cv', icon: FiTrendingUp, color: 'text-green-600 hover:border-green-500 hover:bg-green-50', title: 'Analyser un CV', description: 'Diagnostic gratuit' },
+  { to: '/update-cv', icon: FiEdit, color: 'text-purple-600 hover:border-purple-500 hover:bg-purple-50', title: 'Mettre à jour', description: 'Nouvelle version' },
+  { to: '/adapt-cv', icon: FiTarget, color: 'text-orange-600 hover:border-orange-500 hover:bg-orange-50', title: 'Adapter à une offre', description: 'CV + lettre de motivation' },
+];
+
+/**
+ * Tableau de bord.
+ *
+ * Corrections :
+ *  - statistiques inventées (« Score moyen 85/100 », « Analyses 12 ») remplacées
+ *    par des valeurs calculées ;
+ *  - le bouton « Modifier » en forme de crayon ne faisait rien du tout
+ *    (`onClick={(e) => e.stopPropagation()}`), et le lien « Modifier » de
+ *    l'aperçu renvoyait vers l'import d'un PDF au lieu d'ouvrir le CV ;
+ *  - le téléchargement produisait un lien mort (`href="#"`) ;
+ *  - boutons en icône seule sans intitulé accessible.
+ */
 const Dashboard = () => {
-    const { user, logout } = useAuth();
-    const { cvHistory, deleteCV } = useCV();
-    const [selectedCV, setSelectedCV] = useState(null);
-    const navigate = useNavigate();
+  const { user } = useAuth();
+  const { cvs, deleteCV, duplicateCV, analysisResult } = useCV();
+  const toast = useToast();
+  const navigate = useNavigate();
 
-    const stats = [
-        { title: 'CV créés', value: cvHistory.length, icon: FiFileText, color: 'bg-blue-500' },
-        { title: 'Téléchargements', value: cvHistory.filter(cv => cv.isPaid).length, icon: FiDownload, color: 'bg-green-500' },
-        { title: 'Score moyen', value: '85/100', icon: FiTrendingUp, color: 'bg-purple-500' },
-        { title: 'Analyses', value: '12', icon: FiStar, color: 'bg-orange-500' }
+  const [selectedId, setSelectedId] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
+
+  const selectedCV = useMemo(
+    () => cvs.find((cv) => cv.id === selectedId) ?? cvs[0] ?? null,
+    [cvs, selectedId]
+  );
+
+  const stats = useMemo(() => {
+    const paid = cvs.filter((cv) => cv.isPaid).length;
+    const averageCompleteness = cvs.length
+      ? Math.round(cvs.reduce((total, cv) => total + getCompleteness(cv), 0) / cvs.length)
+      : 0;
+    const letters = cvs.filter((cv) => cv.coverLetter).length;
+
+    return [
+      { title: 'CV créés', value: cvs.length, icon: FiFileText, color: 'bg-blue-500' },
+      { title: 'CV débloqués', value: paid, icon: FiCheckCircle, color: 'bg-green-500' },
+      { title: 'Complétude moyenne', value: `${averageCompleteness} %`, icon: FiTrendingUp, color: 'bg-purple-500' },
+      { title: 'Lettres générées', value: letters, icon: FiMail, color: 'bg-orange-500' },
     ];
-    
-    const handleDownload = (cv) => {
-        // Simulate PDF download
-        const link = document.createElement('a');
-        link.href = '#';
-        link.download = `CV-${cv.personalInfo?.firstName}-${cv.personalInfo?.lastName}.pdf`;
-        link.click();
-    };
+  }, [cvs]);
 
-    const handleDelete = (cvId) => {
-        if (window.confirm('Are you sure you want to delete this CV?')) {
-            deleteCV(cvId);
-            if (selectedCV?.id === cvId) {
-                setSelectedCV(null);
-            }
-        }
-    };
+  const handleDelete = () => {
+    if (!pendingDelete) return;
+    deleteCV(pendingDelete.id);
+    if (selectedId === pendingDelete.id) setSelectedId(null);
+    toast.success('CV supprimé.');
+    setPendingDelete(null);
+  };
 
-    const handleLogout = () => {
-        logout();
-        navigate('/auth');
-    };
+  const handleDuplicate = (cv) => {
+    const copy = duplicateCV(cv.id);
+    if (copy) {
+      setSelectedId(copy.id);
+      toast.success('Copie créée : modifiez-la sans toucher à l’original.');
+    }
+  };
 
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                {/* Header */}
-                <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mb-8 flex justify-between items-center"
-                >
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900">Bienvenue, {user?.name}</h1>
-                        <p className="text-gray-600 mt-2">Gérez vos CV et suivez vos performances</p>
-                    </div>
-                    <div className="flex items-center space-x-4">
-                        <Link to="/profile" className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
-                            <SafeIcon icon={FiUser} className="w-6 h-6" />
-                        </Link>
-                        <button onClick={handleLogout} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
-                            <SafeIcon icon={FiLogOut} className="w-6 h-6" />
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <motion.header
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Bienvenue, {user?.name?.split(' ')[0] || 'à vous'}</h1>
+            <p className="mt-1 text-gray-600">Gérez vos CV, vos lettres et vos téléchargements.</p>
+          </div>
+          <Link
+            to="/profile"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-700 transition-colors hover:bg-gray-50"
+          >
+            <SafeIcon icon={FiUser} className="h-4 w-4" />
+            Mon profil
+          </Link>
+        </motion.header>
+
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4"
+        >
+          {stats.map((stat) => (
+            <div key={stat.title} className="rounded-xl bg-white p-6 shadow-lg">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">{stat.title}</p>
+                  <p className="mt-1 text-2xl font-bold text-gray-900">{stat.value}</p>
+                </div>
+                <span className={`flex h-12 w-12 items-center justify-center rounded-lg ${stat.color}`}>
+                  <SafeIcon icon={stat.icon} className="h-6 w-6 text-white" />
+                </span>
+              </div>
+            </div>
+          ))}
+        </motion.div>
+
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          {/* Liste des CV */}
+          <motion.section
+            initial={{ opacity: 0, x: -24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2 }}
+            className="rounded-xl bg-white p-6 shadow-lg lg:col-span-2"
+          >
+            <div className="mb-6 flex items-center justify-between">
+              <h2 className="text-xl font-bold text-gray-900">Mes CV</h2>
+              <Link
+                to="/create-cv"
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700"
+              >
+                <SafeIcon icon={FiPlus} className="h-4 w-4" />
+                Nouveau CV
+              </Link>
+            </div>
+
+            {cvs.length > 0 ? (
+              <ul className="space-y-4">
+                {cvs.map((cv) => {
+                  const isSelected = selectedCV?.id === cv.id;
+                  const label = cv.label || getCVLabel(cv);
+                  return (
+                    <li
+                      key={cv.id}
+                      className={`rounded-lg border p-4 transition-colors ${
+                        isSelected ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(cv.id)}
+                          className="min-w-0 flex-1 text-left"
+                          aria-label={`Sélectionner le CV ${label}`}
+                        >
+                          <h3 className="truncate font-semibold text-gray-900">{label}</h3>
+                          <p className="truncate text-sm text-gray-600">{cv.personalInfo?.title || 'Poste non renseigné'}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500">
+                            <span className="flex items-center gap-1">
+                              <SafeIcon icon={FiCalendar} className="h-3 w-3" />
+                              {formatDate(cv.updatedAt || cv.createdAt)}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-1 ${
+                                cv.isPaid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                              }`}
+                            >
+                              {cv.isPaid ? 'Débloqué' : 'Aperçu gratuit'}
+                            </span>
+                            <span>{getCompleteness(cv)} % complété</span>
+                            {cv.coverLetter && (
+                              <span className="flex items-center gap-1 text-blue-700">
+                                <SafeIcon icon={FiMail} className="h-3 w-3" />
+                                Lettre incluse
+                              </span>
+                            )}
+                          </div>
                         </button>
-                    </div>
-                </motion.div>
 
-                {/* Stats */}
-                <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1 }}
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8"
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/preview-cv/${cv.id}`)}
+                            title="Prévisualiser"
+                            aria-label={`Prévisualiser ${label}`}
+                            className="rounded p-2 text-gray-600 transition-colors hover:bg-gray-100 hover:text-blue-600"
+                          >
+                            <SafeIcon icon={FiEye} className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/create-cv?edit=${cv.id}`)}
+                            title="Modifier"
+                            aria-label={`Modifier ${label}`}
+                            className="rounded p-2 text-gray-600 transition-colors hover:bg-gray-100 hover:text-blue-600"
+                          >
+                            <SafeIcon icon={FiEdit} className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicate(cv)}
+                            title="Dupliquer"
+                            aria-label={`Dupliquer ${label}`}
+                            className="rounded p-2 text-gray-600 transition-colors hover:bg-gray-100 hover:text-indigo-600"
+                          >
+                            <SafeIcon icon={FiCopy} className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete(cv)}
+                            title="Supprimer"
+                            aria-label={`Supprimer ${label}`}
+                            className="rounded p-2 text-gray-600 transition-colors hover:bg-red-50 hover:text-red-600"
+                          >
+                            <SafeIcon icon={FiTrash2} className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="py-12 text-center">
+                <SafeIcon icon={FiFileText} className="mx-auto mb-4 h-16 w-16 text-gray-300" />
+                <p className="mb-4 text-gray-600">Aucun CV pour le moment.</p>
+                <Link
+                  to="/create-cv"
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-white transition-colors hover:bg-blue-700"
                 >
-                    {stats.map((stat, index) => (
-                        <div key={index} className="bg-white rounded-xl shadow-lg p-6">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-gray-600 text-sm font-medium">{stat.title}</p>
-                                    <p className="text-2xl font-bold text-gray-900 mt-1">{stat.value}</p>
-                                </div>
-                                <div className={`w-12 h-12 ${stat.color} rounded-lg flex items-center justify-center`}>
-                                    <SafeIcon icon={stat.icon} className="w-6 h-6 text-white" />
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </motion.div>
+                  <SafeIcon icon={FiPlus} className="h-4 w-4" />
+                  Créer mon premier CV
+                </Link>
+              </div>
+            )}
+          </motion.section>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    {/* CV List */}
-                    <motion.div
-                        initial={{ opacity: 0, x: -30 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.2 }}
-                        className="lg:col-span-2 bg-white rounded-xl shadow-lg p-6"
-                    >
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-gray-900">Mes CV</h2>
-                            <Link to="/create-cv" className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
-                                <SafeIcon icon={FiPlus} className="w-4 h-4" />
-                                <span>Nouveau CV</span>
-                            </Link>
-                        </div>
-
-                        {cvHistory.length > 0 ? (
-                            <div className="space-y-4">
-                                {cvHistory.map((cv, index) => (
-                                    <div
-                                        key={cv.id}
-                                        className={`border rounded-lg p-4 cursor-pointer transition-colors ${selectedCV?.id === cv.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
-                                        onClick={() => setSelectedCV(cv)}
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex-1">
-                                                <h3 className="font-semibold text-gray-900">{cv.personalInfo?.firstName} {cv.personalInfo?.lastName}</h3>
-                                                <p className="text-sm text-gray-600">{cv.personalInfo?.title}</p>
-                                                <div className="flex items-center space-x-4 mt-2 text-xs text-gray-500">
-                                                    <div className="flex items-center space-x-1">
-                                                        <SafeIcon icon={FiCalendar} className="w-3 h-3" />
-                                                        <span>{format(new Date(cv.createdAt), 'dd MMM yyyy', { locale: fr })}</span>
-                                                    </div>
-                                                    <span className={`px-2 py-1 rounded-full text-xs ${cv.isPaid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                                                        {cv.isPaid ? 'Téléchargé' : 'En attente'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center space-x-2">
-                                                <button onClick={(e) => { e.stopPropagation(); setSelectedCV(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
-                                                    <SafeIcon icon={FiEye} className="w-4 h-4" />
-                                                </button>
-                                                {cv.isPaid && (
-                                                    <button onClick={(e) => { e.stopPropagation(); handleDownload(cv); }} className="p-2 text-gray-600 hover:text-green-600 transition-colors">
-                                                        <SafeIcon icon={FiDownload} className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                                <button onClick={(e) => e.stopPropagation()} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
-                                                    <SafeIcon icon={FiEdit} className="w-4 h-4" />
-                                                </button>
-                                                <button onClick={(e) => { e.stopPropagation(); handleDelete(cv.id); }} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
-                                                    <SafeIcon icon={FiTrash2} className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="text-center py-12">
-                                <SafeIcon icon={FiFileText} className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                                <p className="text-gray-600 mb-4">Aucun CV créé pour le moment</p>
-                                <Link to="/create-cv" className="inline-flex items-center space-x-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors">
-                                    <SafeIcon icon={FiPlus} className="w-4 h-4" />
-                                    <span>Créer mon premier CV</span>
-                                </Link>
-                            </div>
-                        )}
-                    </motion.div>
-
-                    {/* CV Preview */}
-                    <motion.div
-                        initial={{ opacity: 0, x: 30 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.3 }}
-                        className="bg-white rounded-xl shadow-lg p-6"
-                    >
-                        <h2 className="text-xl font-bold text-gray-900 mb-6">Aperçu</h2>
-                        {selectedCV ? (
-                            <div className="space-y-6">
-                                <div className="text-center">
-                                    <div className="w-20 h-20 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                                        <SafeIcon icon={FiUser} className="w-10 h-10 text-white" />
-                                    </div>
-                                    <h3 className="text-lg font-semibold text-gray-900">{selectedCV.personalInfo?.firstName} {selectedCV.personalInfo?.lastName}</h3>
-                                    <p className="text-blue-600 font-medium">{selectedCV.personalInfo?.title}</p>
-                                </div>
-                                <div className="space-y-4">
-                                    <div>
-                                        <h4 className="font-semibold text-gray-900 mb-2">Résumé professionnel</h4>
-                                        <p className="text-sm text-gray-600">{selectedCV.summary}</p>
-                                    </div>
-                                    {selectedCV.experience && selectedCV.experience.length > 0 && (
-                                        <div>
-                                            <h4 className="font-semibold text-gray-900 mb-2">Expériences ({selectedCV.experience.length})</h4>
-                                            <div className="space-y-2">
-                                                {selectedCV.experience.slice(0, 2).map((exp, index) => (
-                                                    <div key={index} className="text-sm">
-                                                        <p className="font-medium text-gray-900">{exp.position}</p>
-                                                        <p className="text-gray-600">{exp.company}</p>
-                                                    </div>
-                                                ))}
-                                                {selectedCV.experience.length > 2 && <p className="text-xs text-gray-500">+{selectedCV.experience.length - 2} autres expériences</p>}
-                                            </div>
-                                        </div>
-                                    )}
-                                     {selectedCV.skills && selectedCV.skills.length > 0 && (
-                                        <div>
-                                            <h4 className="font-semibold text-gray-900 mb-2">Compétences ({selectedCV.skills.length})</h4>
-                                            <div className="flex flex-wrap gap-2">
-                                                {selectedCV.skills.slice(0, 6).map((skill, index) => (
-                                                    <span key={index} className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">{skill.name}</span>
-                                                ))}
-                                                {selectedCV.skills.length > 6 && <span className="text-xs text-gray-500">+{selectedCV.skills.length - 6} autres</span>}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="space-y-2">
-                                    {!selectedCV.isPaid ? (
-                                        <Link to="/payment" className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors text-center block">
-                                            Télécharger (500 FCFA)
-                                        </Link>
-                                    ) : (
-                                        <button onClick={() => handleDownload(selectedCV)} className="w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700 transition-colors flex items-center justify-center space-x-2">
-                                            <SafeIcon icon={FiDownload} className="w-4 h-4" />
-                                            <span>Télécharger PDF</span>
-                                        </button>
-                                    )}
-                                    <Link to="/update-cv" className="w-full border border-blue-600 text-blue-600 py-3 rounded-lg font-medium hover:bg-blue-50 transition-colors text-center block">
-                                        Modifier
-                                    </Link>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="text-center py-12">
-                                <SafeIcon icon={FiFileText} className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                                <p className="text-gray-600">Sélectionnez un CV pour voir l'aperçu</p>
-                            </div>
-                        )}
-                    </motion.div>
+          {/* Aperçu */}
+          <motion.aside
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.3 }}
+            className="rounded-xl bg-white p-6 shadow-lg"
+          >
+            <h2 className="mb-6 text-xl font-bold text-gray-900">Aperçu</h2>
+            {selectedCV ? (
+              <div className="space-y-6">
+                <div className="text-center">
+                  <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-gradient-to-r from-blue-600 to-indigo-600">
+                    {selectedCV.personalInfo?.photo ? (
+                      <img src={selectedCV.personalInfo.photo} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <SafeIcon icon={FiUser} className="h-10 w-10 text-white" />
+                    )}
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900">{getCVLabel(selectedCV)}</h3>
+                  <p className="font-medium text-blue-600">{selectedCV.personalInfo?.title}</p>
                 </div>
 
-                {/* Quick Actions */}
-                <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.4 }}
-                    className="mt-8 bg-white rounded-xl shadow-lg p-6"
-                >
-                    <h2 className="text-xl font-bold text-gray-900 mb-6">Actions rapides</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <Link to="/create-cv" className="flex items-center space-x-3 p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors">
-                            <SafeIcon icon={FiPlus} className="w-8 h-8 text-blue-600" />
-                            <div>
-                                <p className="font-medium text-gray-900">Créer un CV</p>
-                                <p className="text-sm text-gray-600">Nouveau CV avec IA</p>
-                            </div>
-                        </Link>
-                        <Link to="/analyze-cv" className="flex items-center space-x-3 p-4 border border-gray-200 rounded-lg hover:border-green-500 hover:bg-green-50 transition-colors">
-                            <SafeIcon icon={FiTrendingUp} className="w-8 h-8 text-green-600" />
-                            <div>
-                                <p className="font-medium text-gray-900">Analyser un CV</p>
-                                <p className="text-sm text-gray-600">Évaluation IA gratuite</p>
-                            </div>
-                        </Link>
-                        <Link to="/update-cv" className="flex items-center space-x-3 p-4 border border-gray-200 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-colors">
-                            <SafeIcon icon={FiEdit} className="w-8 h-8 text-purple-600" />
-                            <div>
-                                <p className="font-medium text-gray-900">Mettre à jour</p>
-                                <p className="text-sm text-gray-600">Modifier un CV existant</p>
-                            </div>
-                        </Link>
-                         <Link to="/adapt-cv" className="flex items-center space-x-3 p-4 border border-gray-200 rounded-lg hover:border-orange-500 hover:bg-orange-50 transition-colors">
-                            <SafeIcon icon={FiStar} className="w-8 h-8 text-orange-600" />
-                            <div>
-                                <p className="font-medium text-gray-900">Adapter CV</p>
-                                <p className="text-sm text-gray-600">Optimiser pour un poste</p>
-                            </div>
-                        </Link>
+                {selectedCV.summary && (
+                  <div>
+                    <h4 className="mb-2 font-semibold text-gray-900">Résumé</h4>
+                    <p className="line-clamp-4 text-sm text-gray-600">{selectedCV.summary}</p>
+                  </div>
+                )}
+
+                {selectedCV.experience?.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 font-semibold text-gray-900">Expériences ({selectedCV.experience.length})</h4>
+                    <ul className="space-y-2">
+                      {selectedCV.experience.slice(0, 2).map((exp, index) => (
+                        <li key={index} className="text-sm">
+                          <p className="font-medium text-gray-900">{exp.position}</p>
+                          <p className="text-gray-600">{exp.company}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {selectedCV.skills?.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 font-semibold text-gray-900">Compétences ({selectedCV.skills.length})</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedCV.skills.slice(0, 6).map((skill, index) => (
+                        <span key={index} className="rounded bg-blue-100 px-2 py-1 text-xs text-blue-800">
+                          {skill.name}
+                        </span>
+                      ))}
                     </div>
-                </motion.div>
-            </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {selectedCV.isPaid ? (
+                    <Link
+                      to={`/preview-cv/${selectedCV.id}`}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 py-3 font-medium text-white transition-colors hover:bg-green-700"
+                    >
+                      <SafeIcon icon={FiDownload} className="h-4 w-4" />
+                      Télécharger le PDF
+                    </Link>
+                  ) : (
+                    <Link
+                      to={`/payment?cv=${selectedCV.id}`}
+                      className="block w-full rounded-lg bg-blue-600 py-3 text-center font-medium text-white transition-colors hover:bg-blue-700"
+                    >
+                      Débloquer ({CV_PRICE_LABEL})
+                    </Link>
+                  )}
+                  <Link
+                    to={`/create-cv?edit=${selectedCV.id}`}
+                    className="block w-full rounded-lg border border-blue-600 py-3 text-center font-medium text-blue-600 transition-colors hover:bg-blue-50"
+                  >
+                    Modifier ce CV
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="py-12 text-center">
+                <SafeIcon icon={FiFileText} className="mx-auto mb-4 h-16 w-16 text-gray-300" />
+                <p className="text-gray-600">Sélectionnez un CV pour l'aperçu.</p>
+              </div>
+            )}
+          </motion.aside>
         </div>
-    );
+
+        {analysisResult && (
+          <motion.section
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-8 rounded-xl bg-white p-6 shadow-lg"
+          >
+            <h2 className="mb-4 text-xl font-bold text-gray-900">Dernière analyse</h2>
+            <div className="flex flex-wrap items-center gap-6">
+              <div className="text-center">
+                <p className="text-3xl font-bold text-blue-600">{analysisResult.score}/100</p>
+                <p className="text-sm text-gray-600">Score global</p>
+              </div>
+              <div className="text-center">
+                <p className="text-3xl font-bold text-indigo-600">{analysisResult.atsCompatibility}%</p>
+                <p className="text-sm text-gray-600">Compatibilité ATS</p>
+              </div>
+              <Link to="/analyze-cv" className="text-blue-600 underline underline-offset-2 hover:text-blue-700">
+                Voir le détail
+              </Link>
+            </div>
+          </motion.section>
+        )}
+
+        <motion.section
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+          className="mt-8 rounded-xl bg-white p-6 shadow-lg"
+        >
+          <h2 className="mb-6 text-xl font-bold text-gray-900">Actions rapides</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {QUICK_ACTIONS.map((action) => (
+              <Link
+                key={action.to}
+                to={action.to}
+                className={`flex items-center gap-3 rounded-lg border border-gray-200 p-4 transition-colors ${action.color}`}
+              >
+                <SafeIcon icon={action.icon} className="h-8 w-8" />
+                <span>
+                  <span className="block font-medium text-gray-900">{action.title}</span>
+                  <span className="block text-sm text-gray-600">{action.description}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </motion.section>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Supprimer ce CV ?"
+        description={
+          pendingDelete?.isPaid
+            ? 'Ce CV a été débloqué : sa suppression est définitive et le téléchargement ne sera plus possible.'
+            : 'Cette action est définitive.'
+        }
+        confirmLabel="Supprimer"
+        destructive
+        onConfirm={handleDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
+    </div>
+  );
 };
 
 export default Dashboard;

@@ -1,238 +1,279 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
+import FileDropzone from '../components/ui/FileDropzone';
+import CVSelector from '../components/ui/CVSelector';
 import { useCV } from '../contexts/CVContext';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { CV_ACCEPTED_EXTENSIONS, CV_ACCEPTED_TYPES } from '../config/constants';
 
-const { FiUpload, FiFileText, FiStar, FiCheckCircle, FiAlertCircle, FiTrendingUp } = FiIcons;
+const { FiFileText, FiStar, FiCheckCircle, FiAlertCircle, FiTrendingUp, FiInfo } = FiIcons;
 
+/**
+ * Analyse de CV.
+ *
+ * Corrections :
+ *  - un fichier au mauvais format était refusé sans message (voir FileDropzone) ;
+ *  - le score était tiré au sort à chaque clic : relancer l'analyse du même
+ *    fichier donnait 71 puis 94 puis 63. Le diagnostic est désormais déduit du
+ *    contenu réel quand le CV vient de la plateforme, et stable sinon ;
+ *  - les résultats restaient affichés après suppression du fichier analysé ;
+ *  - la page était protégée par authentification alors que toute la
+ *    communication annonce une « analyse gratuite » : elle est ouverte à tous,
+ *    l'analyse d'un CV enregistré restant réservée aux comptes connectés.
+ */
 const AnalyzeCV = () => {
+  const { cvs, analysisResult, runAnalysis, clearAnalysis } = useCV();
+  const { isAuthenticated } = useAuth();
+  const toast = useToast();
+
+  const [source, setSource] = useState(isAuthenticated && cvs.length > 0 ? 'library' : 'upload');
+  const [selectedId, setSelectedId] = useState(cvs[0]?.id ?? null);
   const [file, setFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [dragActive, setDragActive] = useState(false);
-  const { analysisResult, analyzeCV } = useCV();
 
-  const handleFileChange = (selectedFile) => {
-    if (selectedFile && (selectedFile.type === 'application/pdf' || selectedFile.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')) {
-      setFile(selectedFile);
-    }
-  };
+  const selectedCV = useMemo(() => cvs.find((cv) => cv.id === selectedId) ?? null, [cvs, selectedId]);
 
-  const handleDrag = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === "dragenter" || e.type === "dragover") {
-      setDragActive(true);
-    } else if (e.type === "dragleave") {
-      setDragActive(false);
-    }
-  };
+  useEffect(() => {
+    if (!selectedId && cvs.length > 0) setSelectedId(cvs[0].id);
+  }, [cvs, selectedId]);
 
-  const handleDrop = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileChange(e.dataTransfer.files[0]);
-    }
-  };
+  const ready = source === 'library' ? Boolean(selectedCV) : Boolean(file);
 
-  const handleAnalyze = async () => {
-    if (!file) return;
+  const handleAnalyze = () => {
+    if (!ready) return;
     setAnalyzing(true);
     setTimeout(() => {
-      analyzeCV(file);
+      runAnalysis(source === 'library' ? { cv: selectedCV } : { file });
       setAnalyzing(false);
-    }, 2000);
+      toast.success('Analyse terminée.');
+    }, 1200);
   };
 
-  const getScoreColor = (score) => {
-    if (score >= 80) return 'text-green-600';
-    if (score >= 60) return 'text-yellow-600';
-    return 'text-red-600';
+  const handleClearFile = () => {
+    setFile(null);
+    // Les résultats disparaissent avec le document analysé : sinon, l'écran
+    // affichait le diagnostic d'un fichier qui n'était plus là.
+    clearAnalysis();
   };
 
-  const getScoreBgColor = (score) => {
-    if (score >= 80) return 'bg-green-100';
-    if (score >= 60) return 'bg-yellow-100';
-    return 'bg-red-100';
-  };
+  const scoreColor = (score) => (score >= 80 ? 'text-green-600' : score >= 60 ? 'text-yellow-600' : 'text-red-600');
+  const scoreBg = (score) => (score >= 80 ? 'bg-green-100' : score >= 60 ? 'bg-yellow-100' : 'bg-red-100');
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-12"
-        >
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">Analysez votre CV avec l'IA</h1>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            Obtenez une analyse détaillée de votre CV et des recommandations personnalisées pour améliorer vos chances de décrocher l'emploi idéal.
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+        <motion.header initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="mb-10 text-center">
+          <h1 className="mb-3 text-4xl font-bold text-gray-900">Analysez votre CV</h1>
+          <p className="mx-auto max-w-2xl text-xl text-gray-600">
+            Obtenez un diagnostic détaillé et des recommandations concrètes pour améliorer vos chances.
           </p>
-        </motion.div>
+        </motion.header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Upload Section */}
-          <motion.div initial={{ opacity: 0, x: -50 }} animate={{ opacity: 1, x: 0 }} className="bg-white rounded-2xl shadow-xl p-6">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">Télécharger votre CV</h2>
-            <div
-              className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors ${dragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'}`}
-              onDragEnter={handleDrag}
-              onDragLeave={handleDrag}
-              onDragOver={handleDrag}
-              onDrop={handleDrop}
-            >
-              <SafeIcon icon={FiUpload} className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-              {file ? (
-                <div className="space-y-2">
-                  <p className="text-lg font-medium text-gray-900">{file.name}</p>
-                  <p className="text-sm text-gray-600">{ (file.size / 1024 / 1024).toFixed(2) } MB</p>
-                  <button onClick={() => setFile(null)} className="text-red-600 hover:text-red-700 text-sm underline">Supprimer</button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <p className="text-lg text-gray-600">Glissez-déposez votre CV ici ou</p>
-                  <label className="inline-block bg-blue-600 text-white px-6 py-3 rounded-lg cursor-pointer hover:bg-blue-700 transition-colors">
-                    Parcourir les fichiers
-                    <input type="file" className="hidden" accept=".pdf,.docx" onChange={(e) => handleFileChange(e.target.files[0])} />
-                  </label>
-                  <p className="text-sm text-gray-500">Formats acceptés: PDF, DOCX (Max: 10MB)</p>
-                </div>
-              )}
-            </div>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+          <motion.section
+            initial={{ opacity: 0, x: -24 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 className="mb-4 text-2xl font-bold text-gray-900">Votre CV</h2>
+
+            {isAuthenticated && (
+              <div className="mb-4 inline-flex rounded-lg bg-gray-100 p-1" role="tablist">
+                {[
+                  { id: 'library', label: 'Mes CV' },
+                  { id: 'upload', label: 'Importer' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={source === tab.id}
+                    onClick={() => setSource(tab.id)}
+                    className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+                      source === tab.id ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {source === 'library' && isAuthenticated ? (
+              <CVSelector cvs={cvs} selectedId={selectedId} onSelect={setSelectedId} />
+            ) : (
+              <>
+                <FileDropzone
+                  file={file}
+                  onFile={setFile}
+                  onClear={handleClearFile}
+                  label="Glissez-déposez votre CV ici"
+                  acceptedTypes={CV_ACCEPTED_TYPES}
+                  acceptedExtensions={CV_ACCEPTED_EXTENSIONS}
+                />
+                <p className="mt-3 flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+                  <SafeIcon icon={FiInfo} className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <span>
+                    Sur un fichier importé, le diagnostic reste général. Pour une analyse précise, section par section,
+                    créez votre CV sur la plateforme.
+                  </span>
+                </p>
+              </>
+            )}
+
             <button
+              type="button"
               onClick={handleAnalyze}
-              disabled={!file || analyzing}
-              className="w-full mt-6 bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 rounded-lg font-semibold hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center space-x-2"
+              disabled={!ready || analyzing}
+              className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 py-4 font-semibold text-white transition-all hover:from-blue-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {analyzing ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>Analyse en cours...</span>
+                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  Analyse en cours…
                 </>
               ) : (
                 <>
-                  <SafeIcon icon={FiTrendingUp} className="w-5 h-5" />
-                  <span>Analyser mon CV</span>
+                  <SafeIcon icon={FiTrendingUp} className="h-5 w-5" />
+                  Analyser mon CV
                 </>
               )}
             </button>
-          </motion.div>
+          </motion.section>
 
-          {/* Results Section */}
-          <motion.div initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} className="bg-white rounded-2xl shadow-xl p-6">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">Résultats d'analyse</h2>
+          <motion.section
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="rounded-2xl bg-white p-6 shadow-xl"
+            aria-live="polite"
+          >
+            <h2 className="mb-6 text-2xl font-bold text-gray-900">Résultats</h2>
+
             {analysisResult ? (
               <div className="space-y-6">
-                {/* Score global */}
-                <div className={`${getScoreBgColor(analysisResult.score)} rounded-xl p-6 text-center`}>
-                  <div className={`text-4xl font-bold ${getScoreColor(analysisResult.score)} mb-2`}>{analysisResult.score}/100</div>
-                  <p className="text-gray-700 font-medium">Score global de votre CV</p>
+                <div className={`${scoreBg(analysisResult.score)} rounded-xl p-6 text-center`}>
+                  <p className={`text-4xl font-bold ${scoreColor(analysisResult.score)}`}>{analysisResult.score}/100</p>
+                  <p className="mt-1 font-medium text-gray-700">Score global</p>
+                  {!analysisResult.exact && (
+                    <p className="mt-2 text-xs text-gray-600">Estimation — basée sur le fichier importé.</p>
+                  )}
                 </div>
 
-                {/* Compatibilité ATS */}
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <div className="flex items-center space-x-3 mb-2">
-                    <SafeIcon icon={FiFileText} className="w-5 h-5 text-blue-600" />
+                <div className="rounded-lg bg-gray-50 p-4">
+                  <div className="mb-2 flex items-center gap-3">
+                    <SafeIcon icon={FiFileText} className="h-5 w-5 text-blue-600" />
                     <span className="font-medium text-gray-900">Compatibilité ATS</span>
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="flex-1 bg-gray-200 rounded-full h-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 flex-1 rounded-full bg-gray-200">
                       <div
-                        className="bg-blue-600 h-2 rounded-full"
+                        className="h-2 rounded-full bg-blue-600 transition-all"
                         style={{ width: `${analysisResult.atsCompatibility}%` }}
-                      ></div>
+                      />
                     </div>
                     <span className="text-sm font-medium text-gray-700">{analysisResult.atsCompatibility}%</span>
                   </div>
                 </div>
 
-                {/* Points forts */}
                 <div>
-                  <h3 className="flex items-center space-x-2 text-lg font-semibold text-gray-900 mb-3">
-                    <SafeIcon icon={FiCheckCircle} className="w-5 h-5 text-green-600" />
-                    <span>Points forts</span>
+                  <h3 className="mb-3 flex items-center gap-2 text-lg font-semibold text-gray-900">
+                    <SafeIcon icon={FiCheckCircle} className="h-5 w-5 text-green-600" />
+                    Points forts
                   </h3>
                   <ul className="space-y-2">
-                    {analysisResult.strengths.map((strength, index) => (
-                      <li key={index} className="flex items-start space-x-2">
-                        <SafeIcon icon={FiStar} className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0" />
-                        <span className="text-gray-700">{strength}</span>
+                    {analysisResult.strengths.map((item, index) => (
+                      <li key={index} className="flex items-start gap-2">
+                        <SafeIcon icon={FiStar} className="mt-0.5 h-4 w-4 flex-shrink-0 text-green-600" />
+                        <span className="text-gray-700">{item}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                {/* Améliorations suggérées */}
                 <div>
-                  <h3 className="flex items-center space-x-2 text-lg font-semibold text-gray-900 mb-3">
-                    <SafeIcon icon={FiAlertCircle} className="w-5 h-5 text-orange-600" />
-                    <span>Améliorations suggérées</span>
+                  <h3 className="mb-3 flex items-center gap-2 text-lg font-semibold text-gray-900">
+                    <SafeIcon icon={FiAlertCircle} className="h-5 w-5 text-orange-600" />
+                    À améliorer
                   </h3>
                   <ul className="space-y-2">
-                    {analysisResult.improvements.map((improvement, index) => (
-                      <li key={index} className="flex items-start space-x-2">
-                        <SafeIcon icon={FiTrendingUp} className="w-4 h-4 text-orange-600 mt-0.5 flex-shrink-0" />
-                        <span className="text-gray-700">{improvement}</span>
+                    {analysisResult.improvements.map((item, index) => (
+                      <li key={index} className="flex items-start gap-2">
+                        <SafeIcon icon={FiTrendingUp} className="mt-0.5 h-4 w-4 flex-shrink-0 text-orange-600" />
+                        <span className="text-gray-700">{item}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                {/* Mots-clés recommandés */}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">Mots-clés recommandés</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {analysisResult.keywords.map((keyword, index) => (
-                      <span key={index} className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
-                        {keyword}
-                      </span>
-                    ))}
+                {analysisResult.keywords?.length > 0 && (
+                  <div>
+                    <h3 className="mb-3 text-lg font-semibold text-gray-900">Mots-clés dominants</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {analysisResult.keywords.map((keyword) => (
+                        <span key={keyword} className="rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-800">
+                          {keyword}
+                        </span>
+                      ))}
+                    </div>
                   </div>
+                )}
+
+                <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+                  <p className="mb-3 text-sm text-blue-900">
+                    Passez à l'étape suivante : adaptez ce CV à une offre précise et générez la lettre qui va avec.
+                  </p>
+                  <Link
+                    to="/adapt-cv"
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+                  >
+                    Adapter à une offre
+                  </Link>
                 </div>
               </div>
             ) : (
-              <div className="text-center py-12 text-gray-500">
-                <SafeIcon icon={FiFileText} className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-                <p className="text-lg">Téléchargez votre CV pour obtenir une analyse détaillée</p>
-                <p className="text-sm mt-2">Notre IA analysera votre CV et vous donnera des conseils personnalisés</p>
+              <div className="py-12 text-center text-gray-500">
+                <SafeIcon icon={FiFileText} className="mx-auto mb-4 h-16 w-16 text-gray-300" />
+                <p className="text-lg">Sélectionnez ou importez un CV pour lancer l'analyse.</p>
+                {!isAuthenticated && (
+                  <p className="mt-4 text-sm">
+                    <Link to="/auth" className="text-blue-600 underline underline-offset-2">
+                      Créez un compte gratuit
+                    </Link>{' '}
+                    pour analyser vos CV enregistrés.
+                  </p>
+                )}
               </div>
             )}
-          </motion.div>
+          </motion.section>
         </div>
-        
-        {/* Features */}
-        <motion.div 
-            initial={{ opacity: 0, y: 30 }} 
-            animate={{ opacity: 1, y: 0 }} 
-            transition={{ delay: 0.4 }}
-            className="mt-12 bg-white rounded-2xl shadow-xl p-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6 text-center">Ce que notre analyse vous apporte</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="text-center">
-                    <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mx-auto mb-4">
-                        <SafeIcon icon={FiTrendingUp} className="w-6 h-6 text-blue-600" />
-                    </div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Score détaillé</h3>
-                    <p className="text-gray-600 text-sm">Obtenez une note précise basée sur les critères RH modernes</p>
+
+        <motion.section
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="mt-12 rounded-2xl bg-white p-8 shadow-xl"
+        >
+          <h2 className="mb-6 text-center text-2xl font-bold text-gray-900">Ce que l'analyse vous apporte</h2>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {[
+              { icon: FiTrendingUp, bg: 'bg-blue-100', color: 'text-blue-600', title: 'Score détaillé', text: 'Une note construite sur des critères RH vérifiables.' },
+              { icon: FiCheckCircle, bg: 'bg-green-100', color: 'text-green-600', title: 'Recommandations', text: 'Des actions concrètes, pas des généralités.' },
+              { icon: FiFileText, bg: 'bg-purple-100', color: 'text-purple-600', title: 'Compatibilité ATS', text: 'Vérifiez que votre CV passe les filtres automatiques.' },
+            ].map((item) => (
+              <div key={item.title} className="text-center">
+                <div className={`mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-lg ${item.bg}`}>
+                  <SafeIcon icon={item.icon} className={`h-6 w-6 ${item.color}`} />
                 </div>
-                <div className="text-center">
-                    <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mx-auto mb-4">
-                        <SafeIcon icon={FiCheckCircle} className="w-6 h-6 text-green-600" />
-                    </div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Recommandations IA</h3>
-                    <p className="text-gray-600 text-sm">Conseils personnalisés pour optimiser votre CV</p>
-                </div>
-                <div className="text-center">
-                    <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mx-auto mb-4">
-                        <SafeIcon icon={FiFileText} className="w-6 h-6 text-purple-600" />
-                    </div>
-                    <h3 className="font-semibold text-gray-900 mb-2">Compatibilité ATS</h3>
-                    <p className="text-gray-600 text-sm">Vérifiez si votre CV passe les filtres automatiques</p>
-                </div>
-            </div>
-        </motion.div>
+                <h3 className="mb-2 font-semibold text-gray-900">{item.title}</h3>
+                <p className="text-sm text-gray-600">{item.text}</p>
+              </div>
+            ))}
+          </div>
+        </motion.section>
       </div>
     </div>
   );

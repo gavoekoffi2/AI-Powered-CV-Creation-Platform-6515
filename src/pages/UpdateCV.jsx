@@ -1,291 +1,410 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
+import StepProgress from '../components/ui/StepProgress';
+import FileDropzone from '../components/ui/FileDropzone';
+import CVSelector from '../components/ui/CVSelector';
 import { useCV } from '../contexts/CVContext';
+import { useToast } from '../contexts/ToastContext';
+import { useSessionState } from '../hooks/useSessionState';
+import { CV_ACCEPTED_EXTENSIONS, CV_ACCEPTED_TYPES } from '../config/constants';
+import { getCVLabel } from '../utils/cv';
 
-const { FiUpload, FiEdit, FiSave, FiPlus, FiTrash2 } = FiIcons;
+const { FiEdit, FiPlus, FiTrash2, FiArrowLeft, FiArrowRight, FiFileText, FiInfo } = FiIcons;
 
+const STEPS = ['CV à mettre à jour', 'Vos modifications', 'Vérification'];
+
+const MODIFICATION_TYPES = [
+  { value: 'add', label: 'Ajouter', badge: 'bg-green-100 text-green-800' },
+  { value: 'update', label: 'Modifier', badge: 'bg-blue-100 text-blue-800' },
+  { value: 'remove', label: 'Supprimer', badge: 'bg-red-100 text-red-800' },
+];
+
+/**
+ * Mettre à jour un CV.
+ *
+ * Ce que corrige cette réécriture :
+ *
+ *  1. ÉTAPE EN DOUBLE (le même défaut que sur la page « Adapter »).
+ *     `handleFileUpload` faisait `setStep(2)` immédiatement, alors que l'étape 1
+ *     contenait aussi un bouton « Continuer » affiché une fois le fichier
+ *     déposé. Ce bouton était donc du code mort au premier passage, et
+ *     réapparaissait si l'on revenait en arrière. Surtout, l'utilisateur était
+ *     propulsé à l'étape suivante sans avoir pu vérifier le fichier déposé — ni
+ *     le remplacer s'il s'était trompé.
+ *
+ *  2. IMPASSE À LA FIN DU PARCOURS. « Générer le CV mis à jour » attendait trois
+ *     secondes puis redirigeait vers `/payment` — sans jamais créer le moindre
+ *     CV. La page de paiement, ne trouvant aucune donnée, affichait « Aucun CV à
+ *     afficher » avec un bouton de paiement désactivé. Le parcours entier ne
+ *     produisait rien.
+ *
+ *  3. Les modifications vides passaient la validation.
+ */
 const UpdateCV = () => {
-    const [file, setFile] = useState(null);
-    const [updateInstructions, setUpdateInstructions] = useState('');
-    const [modifications, setModifications] = useState([]);
-    const [processing, setProcessing] = useState(false);
-    const [step, setStep] = useState(1); // 1: Upload, 2: Instructions, 3: Review
-    const { generateCV } = useCV();
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { cvs, getCV, duplicateCV, updateCV, createCV } = useCV();
 
-    const handleFileUpload = (selectedFile) => {
-        if (selectedFile && selectedFile.type === 'application/pdf') {
-            setFile(selectedFile);
-            setStep(2);
-        }
-    };
+  const [state, setState, resetState] = useSessionState('update-cv', {
+    step: 0,
+    source: 'library',
+    selectedCVId: null,
+    instructions: '',
+    modifications: [],
+  });
+  const [file, setFile] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
-    const addModification = () => {
-        setModifications([...modifications, { type: 'add', description: '' }]);
-    };
+  const { step, source, selectedCVId, instructions, modifications } = state;
+  const patch = useCallback((changes) => setState((current) => ({ ...current, ...changes })), [setState]);
 
-    const updateModification = (index, field, value) => {
-        const updated = modifications.map((mod, i) =>
-            i === index ? { ...mod, [field]: value } : mod
+  const selectedCV = useMemo(() => getCV(selectedCVId), [getCV, selectedCVId]);
+
+  useEffect(() => {
+    if (!selectedCVId && cvs.length > 0) patch({ selectedCVId: cvs[0].id });
+  }, [cvs, selectedCVId, patch]);
+
+  const sourceReady = source === 'library' ? Boolean(selectedCV) : Boolean(file);
+
+  // Une ligne sans description ne compte pas : elle serait ignorée plus loin.
+  const filledModifications = modifications.filter((mod) => mod.description.trim());
+  const instructionsReady = Boolean(instructions.trim()) || filledModifications.length > 0;
+
+  const addModification = () => patch({ modifications: [...modifications, { type: 'add', description: '' }] });
+
+  const updateModification = (index, field, value) =>
+    patch({
+      modifications: modifications.map((mod, i) => (i === index ? { ...mod, [field]: value } : mod)),
+    });
+
+  const removeModification = (index) =>
+    patch({ modifications: modifications.filter((_, i) => i !== index) });
+
+  const handleApply = () => {
+    setSubmitting(true);
+
+    try {
+      const requestedChanges = {
+        instructions: instructions.trim(),
+        items: filledModifications,
+        requestedAt: new Date().toISOString(),
+      };
+
+      let target;
+      if (source === 'library' && selectedCV) {
+        // Nouvelle version : le CV d'origine — éventuellement déjà payé — reste
+        // intact tant que l'utilisateur n'a pas validé sa mise à jour.
+        target = duplicateCV(selectedCV.id);
+        updateCV(target.id, {
+          label: `${getCVLabel(selectedCV)} — mise à jour`,
+          requestedChanges,
+          updatedFrom: selectedCV.id,
+        });
+      } else {
+        target = createCV(
+          {},
+          {
+            label: file ? `CV importé — ${file.name}` : 'Nouveau CV',
+            sourceFileName: file?.name ?? null,
+            requestedChanges,
+          }
         );
-        setModifications(updated);
-    };
+      }
 
-    const removeModification = (index) => {
-        setModifications(modifications.filter((_, i) => i !== index));
-    };
+      toast.success('Votre nouvelle version est prête à être complétée.');
+      resetState();
+      navigate(`/create-cv?edit=${target.id}`);
+    } catch (error) {
+      console.error('[update-cv] Mise à jour impossible', error);
+      toast.error("La mise à jour a échoué. Veuillez réessayer.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-    const handleUpdate = async () => {
-        setProcessing(true);
-        // Simulate AI processing
-        setTimeout(() => {
-            setProcessing(false);
-            navigate('/payment');
-        }, 3000);
-    };
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+        <motion.header initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="mb-10 text-center">
+          <h1 className="mb-3 text-4xl font-bold text-gray-900">Mettre à jour votre CV</h1>
+          <p className="mx-auto max-w-2xl text-xl text-gray-600">
+            Repartez d'une version existante, listez vos changements, et obtenez une nouvelle version prête à publier.
+          </p>
+        </motion.header>
 
-    const modificationTypes = [
-        { value: 'add', label: 'Ajouter', color: 'text-green-600' },
-        { value: 'update', label: 'Modifier', color: 'text-blue-600' },
-        { value: 'remove', label: 'Supprimer', color: 'text-red-600' }
-    ];
+        <StepProgress
+          steps={STEPS}
+          current={step}
+          maxReached={step}
+          onStepClick={(index) => index < step && patch({ step: index })}
+        />
 
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-12">
-            <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-                {/* Header */}
-                <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="text-center mb-12"
+        {step > 0 && (
+          <div className="mb-4 text-right">
+            <button
+              type="button"
+              onClick={() => {
+                resetState();
+                setFile(null);
+              }}
+              className="text-sm text-gray-600 underline underline-offset-2 hover:text-blue-600"
+            >
+              Recommencer
+            </button>
+          </div>
+        )}
+
+        {/* ÉTAPE 1 — Source */}
+        {step === 0 && (
+          <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className="rounded-2xl bg-white p-8 shadow-xl">
+            <h2 className="mb-1 text-2xl font-bold text-gray-900">Quel CV souhaitez-vous mettre à jour ?</h2>
+            <p className="mb-6 text-gray-600">Vous pourrez vérifier votre choix avant de passer à la suite.</p>
+
+            <div className="mb-6 inline-flex rounded-lg bg-gray-100 p-1" role="tablist">
+              {[
+                { id: 'library', label: 'Mes CV' },
+                { id: 'upload', label: 'Importer un fichier' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={source === tab.id}
+                  onClick={() => patch({ source: tab.id })}
+                  className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+                    source === tab.id ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                  }`}
                 >
-                    <h1 className="text-4xl font-bold text-gray-900 mb-4">Mettre à jour votre CV</h1>
-                    <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-                        Téléchargez votre CV existant et laissez notre IA le moderniser selon vos nouvelles exigences.
-                    </p>
-                </motion.div>
-
-                {/* Progress Indicator */}
-                <div className="flex items-center justify-center mb-8">
-                    <div className="flex items-center space-x-4">
-                        {[1, 2, 3].map(num => (
-                            <div key={num} className="flex items-center">
-                                <div className={`w-10 h-10 rounded-full flex items-center justify-center border-2 ${step >= num ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-300 text-gray-400'}`}>
-                                    {num}
-                                </div>
-                                {num < 3 && <div className={`w-16 h-1 mx-2 ${step > num ? 'bg-blue-600' : 'bg-gray-300'}`}></div>}
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Step 1: File Upload */}
-                {step === 1 && (
-                    <motion.div
-                        initial={{ opacity: 0, x: 50 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="bg-white rounded-2xl shadow-xl p-8"
-                    >
-                        <h2 className="text-2xl font-bold text-gray-900 mb-6">Télécharger votre CV actuel</h2>
-                        <div className="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center hover:border-gray-400 transition-colors">
-                            <SafeIcon icon={FiUpload} className="w-16 h-16 text-gray-400 mx-auto mb-6" />
-                            {file ? (
-                                <div className="space-y-4">
-                                    <p className="text-lg font-medium text-gray-900">{file.name}</p>
-                                    <p className="text-gray-600">Fichier téléchargé avec succès</p>
-                                    <button
-                                        onClick={() => setStep(2)}
-                                        className="bg-blue-600 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors"
-                                    >
-                                        Continuer
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="space-y-4">
-                                    <p className="text-xl text-gray-600 mb-4">Glissez-déposez votre CV ici ou</p>
-                                    <label className="inline-block bg-blue-600 text-white px-8 py-3 rounded-lg cursor-pointer hover:bg-blue-700 transition-colors font-semibold">
-                                        Parcourir les fichiers
-                                        <input type="file" className="hidden" accept=".pdf" onChange={(e) => handleFileUpload(e.target.files[0])} />
-                                    </label>
-                                    <p className="text-sm text-gray-500 mt-4">Format accepté: PDF (Max: 10MB)</p>
-                                </div>
-                            )}
-                        </div>
-                    </motion.div>
-                )}
-
-                {/* Step 2: Update Instructions */}
-                {step === 2 && (
-                    <motion.div
-                        initial={{ opacity: 0, x: 50 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="bg-white rounded-2xl shadow-xl p-8"
-                    >
-                        <h2 className="text-2xl font-bold text-gray-900 mb-6">Quelles modifications souhaitez-vous ?</h2>
-
-                        {/* General Instructions */}
-                        <div className="mb-8">
-                            <label className="block text-sm font-medium text-gray-700 mb-2">Instructions générales</label>
-                            <textarea
-                                value={updateInstructions}
-                                onChange={(e) => setUpdateInstructions(e.target.value)}
-                                rows="4"
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                placeholder="Décrivez les changements que vous souhaitez apporter à votre CV. Par exemple: 'Ajouter ma nouvelle expérience chez ABC Company', 'Mettre à jour mes compétences en programmation', etc."
-                            />
-                        </div>
-
-                        {/* Specific Modifications */}
-                        <div className="mb-8">
-                            <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-lg font-semibold text-gray-900">Modifications spécifiques</h3>
-                                <button
-                                    onClick={addModification}
-                                    className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
-                                >
-                                    <SafeIcon icon={FiPlus} className="w-4 h-4" />
-                                    <span>Ajouter</span>
-                                </button>
-                            </div>
-
-                            {modifications.length > 0 ? (
-                                <div className="space-y-4">
-                                    {modifications.map((mod, index) => (
-                                        <div key={index} className="border border-gray-200 rounded-lg p-4">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <select
-                                                    value={mod.type}
-                                                    onChange={(e) => updateModification(index, 'type', e.target.value)}
-                                                    className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                                >
-                                                    {modificationTypes.map(type => (
-                                                        <option key={type.value} value={type.value}>{type.label}</option>
-                                                    ))}
-                                                </select>
-                                                <button onClick={() => removeModification(index)} className="text-red-600 hover:text-red-700">
-                                                    <SafeIcon icon={FiTrash2} className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                            <textarea
-                                                value={mod.description}
-                                                onChange={(e) => updateModification(index, 'description', e.target.value)}
-                                                rows="2"
-                                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                                placeholder="Décrivez cette modification en détail..."
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="text-center py-8 text-gray-500 border-2 border-dashed border-gray-300 rounded-lg">
-                                    <p>Aucune modification spécifique ajoutée</p>
-                                    <p className="text-sm mt-2">Cliquez sur "Ajouter" pour commencer</p>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Navigation */}
-                        <div className="flex justify-between">
-                            <button onClick={() => setStep(1)} className="px-6 py-3 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
-                                Précédent
-                            </button>
-                            <button
-                                onClick={() => setStep(3)}
-                                disabled={!updateInstructions.trim() && modifications.length === 0}
-                                className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                            >
-                                Réviser
-                            </button>
-                        </div>
-                    </motion.div>
-                )}
-
-                {/* Step 3: Review & Generate */}
-                {step === 3 && (
-                    <motion.div
-                        initial={{ opacity: 0, x: 50 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="bg-white rounded-2xl shadow-xl p-8"
-                    >
-                        <h2 className="text-2xl font-bold text-gray-900 mb-6">Révision des modifications</h2>
-                        <div className="space-y-6 mb-8">
-                            {/* File Info */}
-                            <div className="bg-gray-50 rounded-lg p-4">
-                                <h3 className="font-semibold text-gray-900 mb-2">Fichier source</h3>
-                                <p className="text-gray-700">{file?.name}</p>
-                            </div>
-                            {/* General Instructions */}
-                            {updateInstructions && (
-                                <div className="bg-blue-50 rounded-lg p-4">
-                                    <h3 className="font-semibold text-gray-900 mb-2">Instructions générales</h3>
-                                    <p className="text-gray-700">{updateInstructions}</p>
-                                </div>
-                            )}
-                             {/* Specific Modifications */}
-                            {modifications.length > 0 && (
-                                <div>
-                                    <h3 className="font-semibold text-gray-900 mb-3">Modifications spécifiques</h3>
-                                    <div className="space-y-3">
-                                        {modifications.map((mod, index) => {
-                                            const type = modificationTypes.find(t => t.value === mod.type);
-                                            return (
-                                                <div key={index} className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg">
-                                                    <span className={`px-2 py-1 rounded text-xs font-medium ${mod.type === 'add' ? 'bg-green-100 text-green-800' : mod.type === 'update' ? 'bg-blue-100 text-blue-800' : 'bg-red-100 text-red-800'}`}>
-                                                        {type?.label}
-                                                    </span>
-                                                    <p className="text-gray-700 flex-1">{mod.description}</p>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* AI Processing Notice */}
-                        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-                            <div className="flex items-start space-x-3">
-                                <SafeIcon icon={FiEdit} className="w-5 h-5 text-yellow-600 mt-0.5" />
-                                <div>
-                                    <p className="text-yellow-800 font-medium">Traitement IA</p>
-                                    <p className="text-yellow-700 text-sm">
-                                        Notre IA va analyser votre CV existant et appliquer toutes les modifications demandées tout en préservant la cohérence et le professionnalisme.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Navigation */}
-                        <div className="flex justify-between">
-                            <button onClick={() => setStep(2)} className="px-6 py-3 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors">
-                                Modifier
-                            </button>
-                            <button
-                                onClick={handleUpdate}
-                                disabled={processing}
-                                className="px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center space-x-2"
-                            >
-                                {processing ? (
-                                    <>
-                                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                        <span>Traitement en cours...</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <SafeIcon icon={FiSave} className="w-5 h-5" />
-                                        <span>Générer le CV mis à jour</span>
-                                    </>
-                                )}
-                            </button>
-                        </div>
-                    </motion.div>
-                )}
+                  {tab.label}
+                </button>
+              ))}
             </div>
-        </div>
-    );
+
+            {source === 'library' ? (
+              <CVSelector cvs={cvs} selectedId={selectedCVId} onSelect={(id) => patch({ selectedCVId: id })} />
+            ) : (
+              <>
+                <FileDropzone
+                  file={file}
+                  onFile={setFile}
+                  onClear={() => setFile(null)}
+                  label="Glissez-déposez votre CV actuel"
+                  acceptedTypes={CV_ACCEPTED_TYPES}
+                  acceptedExtensions={CV_ACCEPTED_EXTENSIONS}
+                  icon={FiFileText}
+                />
+                <p className="mt-3 flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+                  <SafeIcon icon={FiInfo} className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <span>
+                    La reprise automatique du contenu d'un PDF n'est pas encore disponible : vos modifications seront
+                    listées dans l'éditeur, où vous saisirez votre CV une bonne fois pour toutes.
+                  </span>
+                </p>
+              </>
+            )}
+
+            <div className="mt-8 flex justify-end">
+              <button
+                type="button"
+                onClick={() => patch({ step: 1 })}
+                disabled={!sourceReady}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Continuer
+                <SafeIcon icon={FiArrowRight} className="h-4 w-4" />
+              </button>
+            </div>
+          </motion.section>
+        )}
+
+        {/* ÉTAPE 2 — Modifications */}
+        {step === 1 && (
+          <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className="rounded-2xl bg-white p-8 shadow-xl">
+            <h2 className="mb-6 text-2xl font-bold text-gray-900">Quelles modifications souhaitez-vous ?</h2>
+
+            <div className="mb-8">
+              <label htmlFor="instructions" className="mb-1.5 block text-sm font-medium text-gray-700">
+                Instructions générales
+              </label>
+              <textarea
+                id="instructions"
+                value={instructions}
+                onChange={(event) => patch({ instructions: event.target.value })}
+                rows="4"
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Ex : « Ajouter mon poste chez ABC depuis janvier », « Retirer les stages de 2015 », « Mettre en avant mes compétences en gestion de projet »…"
+              />
+            </div>
+
+            <div className="mb-8">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-gray-900">Modifications détaillées</h3>
+                <button
+                  type="button"
+                  onClick={addModification}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700"
+                >
+                  <SafeIcon icon={FiPlus} className="h-4 w-4" />
+                  Ajouter
+                </button>
+              </div>
+
+              {modifications.length > 0 ? (
+                <ul className="space-y-4">
+                  {modifications.map((mod, index) => (
+                    <li key={index} className="rounded-lg border border-gray-200 p-4">
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <select
+                          value={mod.type}
+                          onChange={(event) => updateModification(index, 'type', event.target.value)}
+                          aria-label={`Type de la modification ${index + 1}`}
+                          className="rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          {MODIFICATION_TYPES.map((type) => (
+                            <option key={type.value} value={type.value}>
+                              {type.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => removeModification(index)}
+                          aria-label={`Supprimer la modification ${index + 1}`}
+                          className="rounded p-2 text-red-600 transition-colors hover:bg-red-50 hover:text-red-700"
+                        >
+                          <SafeIcon icon={FiTrash2} className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <textarea
+                        value={mod.description}
+                        onChange={(event) => updateModification(index, 'description', event.target.value)}
+                        rows="2"
+                        aria-label={`Description de la modification ${index + 1}`}
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Décrivez cette modification en détail…"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="rounded-lg border-2 border-dashed border-gray-300 py-8 text-center text-gray-500">
+                  <p>Aucune modification détaillée</p>
+                  <p className="mt-2 text-sm">Les instructions générales ci-dessus suffisent également.</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-between">
+              <button
+                type="button"
+                onClick={() => patch({ step: 0 })}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-6 py-3 text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                <SafeIcon icon={FiArrowLeft} className="h-4 w-4" />
+                Précédent
+              </button>
+              <button
+                type="button"
+                onClick={() => patch({ step: 2 })}
+                disabled={!instructionsReady}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Vérifier
+                <SafeIcon icon={FiArrowRight} className="h-4 w-4" />
+              </button>
+            </div>
+          </motion.section>
+        )}
+
+        {/* ÉTAPE 3 — Vérification */}
+        {step === 2 && (
+          <motion.section initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className="rounded-2xl bg-white p-8 shadow-xl">
+            <h2 className="mb-6 text-2xl font-bold text-gray-900">Vérification</h2>
+
+            <div className="mb-8 space-y-6">
+              <div className="rounded-lg bg-gray-50 p-4">
+                <h3 className="mb-1 font-semibold text-gray-900">CV source</h3>
+                <p className="text-gray-700">
+                  {source === 'library' ? getCVLabel(selectedCV) : file?.name || 'Fichier importé'}
+                </p>
+              </div>
+
+              {instructions.trim() && (
+                <div className="rounded-lg bg-blue-50 p-4">
+                  <h3 className="mb-1 font-semibold text-gray-900">Instructions générales</h3>
+                  <p className="whitespace-pre-line text-gray-700">{instructions}</p>
+                </div>
+              )}
+
+              {filledModifications.length > 0 && (
+                <div>
+                  <h3 className="mb-3 font-semibold text-gray-900">
+                    Modifications détaillées ({filledModifications.length})
+                  </h3>
+                  <ul className="space-y-3">
+                    {filledModifications.map((mod, index) => {
+                      const type = MODIFICATION_TYPES.find((item) => item.value === mod.type);
+                      return (
+                        <li key={index} className="flex items-start gap-3 rounded-lg bg-gray-50 p-3">
+                          <span className={`rounded px-2 py-1 text-xs font-medium ${type?.badge}`}>{type?.label}</span>
+                          <p className="flex-1 text-gray-700">{mod.description}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div className="mb-6 rounded-lg border border-yellow-200 bg-yellow-50 p-4">
+              <div className="flex items-start gap-3">
+                <SafeIcon icon={FiEdit} className="mt-0.5 h-5 w-5 text-yellow-600" />
+                <div>
+                  <p className="font-medium text-yellow-800">Étape suivante</p>
+                  <p className="text-sm text-yellow-700">
+                    Nous créons une nouvelle version de votre CV et ouvrons l'éditeur avec votre liste de modifications
+                    sous les yeux. Votre CV d'origine reste inchangé.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-between">
+              <button
+                type="button"
+                onClick={() => patch({ step: 1 })}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-6 py-3 text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                <SafeIcon icon={FiArrowLeft} className="h-4 w-4" />
+                Modifier
+              </button>
+              <button
+                type="button"
+                onClick={handleApply}
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 font-semibold text-white transition-all hover:from-blue-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting ? (
+                  <>
+                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Préparation…
+                  </>
+                ) : (
+                  <>
+                    <SafeIcon icon={FiEdit} className="h-5 w-5" />
+                    Créer la nouvelle version
+                  </>
+                )}
+              </button>
+            </div>
+          </motion.section>
+        )}
+      </div>
+    </div>
+  );
 };
 
 export default UpdateCV;

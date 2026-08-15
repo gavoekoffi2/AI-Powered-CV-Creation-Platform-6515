@@ -16,5 +16,80 @@ body {
 
 #root {
   width: 100%;
-  height: 100%;
+  min-height: 100%;
+}
+
+/*
+ * Accessibilité clavier : le projet retirait les contours de focus un peu
+ * partout sans systématiquement les remplacer. On rétablit un indicateur
+ * visible pour la navigation au clavier uniquement.
+ */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/*
+ * Impression / export PDF.
+ *
+ * Le « téléchargement » du CV se résumait auparavant à
+ * `link.href = '#'; link.click();` : le clic ne produisait strictement aucun
+ * fichier, y compris après paiement. Sans dépendance supplémentaire, la voie
+ * fiable est l'impression navigateur (« Enregistrer au format PDF »), à
+ * condition que la mise en page d'impression soit correcte — c'est l'objet des
+ * règles ci-dessous.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+  }
+
+  /* Seul le document sélectionné est imprimé. */
+  body * {
+    visibility: hidden;
+  }
+
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+
+  .print-area {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* La mise à l'échelle écran ne doit pas s'appliquer sur papier. */
+  .print-area .a4-spacer {
+    height: auto !important;
+  }
+
+  .print-area .a4-page {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    transform: none !important;
+    box-shadow: none !important;
+    break-inside: auto;
+  }
+
+  /* Sans cela, les aplats de couleur des modèles sortent en blanc. */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 }

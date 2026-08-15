@@ -1,295 +1,410 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import ReactECharts from 'echarts-for-react';
+import * as api from '../api';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { readJSON, writeJSON } from '../utils/storage';
+import { downloadTextFile } from '../utils/files';
+import { safeDate } from '../utils/cv';
+import { CV_PRICE, SUPPORT_EMAIL } from '../config/constants';
 
-const { FiUsers, FiFileText, FiDollarSign, FiTrendingUp, FiSettings, FiDownload, FiEye, FiEdit } = FiIcons;
+const { FiUsers, FiFileText, FiDollarSign, FiTrendingUp, FiSettings, FiDownload, FiAlertTriangle } = FiIcons;
 
+const SETTINGS_KEY = 'platform-settings';
+
+const DEFAULT_SETTINGS = {
+  price: CV_PRICE,
+  contactEmail: SUPPORT_EMAIL,
+  maintenance: false,
+};
+
+const formatDate = (value) => {
+  const date = safeDate(value);
+  return date ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(date) : '—';
+};
+
+const toCSV = (rows, headers) => {
+  const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return [headers.map((h) => escape(h.label)).join(';'), ...rows.map((row) => headers.map((h) => escape(h.get(row))).join(';'))].join(
+    '\n'
+  );
+};
+
+/**
+ * Tableau de bord administrateur.
+ *
+ * ⚠️ Cette page n'était protégée que par `PrivateRoute` : n'importe quel compte
+ * connecté pouvait l'ouvrir en tapant /admin. Elle passe désormais par
+ * `AdminRoute` (voir App.jsx).
+ *
+ * Autres corrections :
+ *  - la liste des utilisateurs était une liste de noms inventés, figée dans le
+ *    code : elle affiche maintenant les comptes réellement enregistrés ;
+ *  - les boutons « Exporter » et « Rapport » ne faisaient rien : ils produisent
+ *    un vrai fichier CSV ;
+ *  - le formulaire de paramètres n'enregistrait rien : les valeurs sont
+ *    persistées et rechargées ;
+ *  - les indicateurs de démonstration sont désormais signalés comme tels, au
+ *    lieu d'être présentés comme des chiffres réels.
+ */
 const AdminDashboard = () => {
-    const [activeTab, setActiveTab] = useState('overview');
+  const { token } = useAuth();
+  const toast = useToast();
 
-    // Mock data
-    const stats = [
-        { title: 'Utilisateurs totaux', value: '2,847', change: '+12%', icon: FiUsers, color: 'bg-blue-500' },
-        { title: 'CV générés', value: '15,234', change: '+8%', icon: FiFileText, color: 'bg-green-500' },
-        { title: 'Revenus (FCFA)', value: '7,617,000', change: '+15%', icon: FiDollarSign, color: 'bg-purple-500' },
-        { title: 'Taux de conversion', value: '24.5%', change: '+3%', icon: FiTrendingUp, color: 'bg-orange-500' }
-    ];
+  const [activeTab, setActiveTab] = useState('overview');
+  const [users, setUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...readJSON(SETTINGS_KEY, {}) }));
+  const [savingSettings, setSavingSettings] = useState(false);
 
-    const recentUsers = [
-        { id: 1, name: 'Koffi Mensah', email: 'koffi@example.com', date: '2024-01-15', cvCount: 3 },
-        { id: 2, name: 'Ama Asante', email: 'ama@example.com', date: '2024-01-14', cvCount: 1 },
-        { id: 3, name: 'Ibrahim Traore', email: 'ibrahim@example.com', date: '2024-01-14', cvCount: 2 },
-        { id: 4, name: 'Fatou Diallo', email: 'fatou@example.com', date: '2024-01-13', cvCount: 4 }
-    ];
+  useEffect(() => {
+    let cancelled = false;
 
-    const recentPayments = [
-        { id: 1, user: 'Koffi Mensah', amount: '500 FCFA', method: 'MTN Money', date: '2024-01-15', status: 'Confirmé' },
-        { id: 2, user: 'Ama Asante', amount: '500 FCFA', method: 'Orange Money', date: '2024-01-14', status: 'Confirmé' },
-        { id: 3, user: 'Ibrahim Traore', amount: '500 FCFA', method: 'Moov Money', date: '2024-01-14', status: 'En attente' },
-        { id: 4, user: 'Fatou Diallo', amount: '1500 FCFA', method: 'Carte bancaire', date: '2024-01-13', status: 'Confirmé' }
-    ];
-
-    // Chart options
-    const revenueChartOption = {
-        title: { text: 'Revenus mensuels (FCFA)' },
-        tooltip: { trigger: 'axis' },
-        xAxis: { type: 'category', data: ['Oct', 'Nov', 'Déc', 'Jan'] },
-        yAxis: { type: 'value' },
-        series: [{ data: [4200000, 5800000, 6900000, 7617000], type: 'line', smooth: true, itemStyle: { color: '#3B82F6' } }]
+    const load = async () => {
+      setLoadingUsers(true);
+      const response = await api.listUsers(token);
+      if (cancelled) return;
+      if (response.success) setUsers(response.data.users);
+      else toast.error(response.error || 'Chargement des comptes impossible.');
+      setLoadingUsers(false);
     };
 
-    const userChartOption = {
-        title: { text: 'Nouveaux utilisateurs' },
-        tooltip: { trigger: 'axis' },
-        xAxis: { type: 'category', data: ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'] },
-        yAxis: { type: 'value' },
-        series: [{ data: [120, 200, 150, 180], type: 'bar', itemStyle: { color: '#10B981' } }]
+    load();
+    return () => {
+      cancelled = true;
     };
+  }, [token, toast]);
 
-    const tabs = [
-        { id: 'overview', label: 'Vue d\'ensemble', icon: FiTrendingUp },
-        { id: 'users', label: 'Utilisateurs', icon: FiUsers },
-        { id: 'payments', label: 'Paiements', icon: FiDollarSign },
-        { id: 'settings', label: 'Paramètres', icon: FiSettings }
-    ];
+  // Chiffres de démonstration : sans backend, la plateforme ne connaît que les
+  // comptes de ce navigateur.
+  const demoStats = useMemo(
+    () => [
+      { title: 'Comptes enregistrés', value: String(users.length), icon: FiUsers, color: 'bg-blue-500', real: true },
+      { title: 'CV générés', value: '15 234', icon: FiFileText, color: 'bg-green-500', real: false },
+      { title: 'Revenus (FCFA)', value: '7 617 000', icon: FiDollarSign, color: 'bg-purple-500', real: false },
+      { title: 'Taux de conversion', value: '24,5 %', icon: FiTrendingUp, color: 'bg-orange-500', real: false },
+    ],
+    [users.length]
+  );
 
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 py-12">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                {/* Header */}
-                <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mb-8"
-                >
-                    <h1 className="text-3xl font-bold text-gray-900">Tableau de bord Administrateur</h1>
-                    <p className="text-gray-600 mt-2">Gérez votre plateforme CV Intelligence</p>
-                </motion.div>
+  const revenueChartOption = {
+    title: { text: 'Revenus mensuels (FCFA) — données de démonstration', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'axis' },
+    grid: { left: 70, right: 20, top: 60, bottom: 40 },
+    xAxis: { type: 'category', data: ['Oct', 'Nov', 'Déc', 'Jan'] },
+    yAxis: { type: 'value' },
+    series: [{ data: [4200000, 5800000, 6900000, 7617000], type: 'line', smooth: true, itemStyle: { color: '#3B82F6' } }],
+  };
 
-                {/* Tabs */}
-                <div className="mb-8">
-                    <div className="border-b border-gray-200">
-                        <nav className="-mb-px flex space-x-8">
-                            {tabs.map(tab => (
-                                <button
-                                    key={tab.id}
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`flex items-center space-x-2 py-2 px-1 border-b-2 font-medium text-sm ${
-                                        activeTab === tab.id
-                                            ? 'border-blue-500 text-blue-600'
-                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                                    }`}
-                                >
-                                    <SafeIcon icon={tab.icon} className="w-4 h-4" />
-                                    <span>{tab.label}</span>
-                                </button>
-                            ))}
-                        </nav>
-                    </div>
-                </div>
+  const userChartOption = {
+    title: { text: 'Nouveaux utilisateurs — données de démonstration', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'axis' },
+    grid: { left: 50, right: 20, top: 60, bottom: 40 },
+    xAxis: { type: 'category', data: ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4'] },
+    yAxis: { type: 'value' },
+    series: [{ data: [120, 200, 150, 180], type: 'bar', itemStyle: { color: '#10B981' } }],
+  };
 
-                {/* Overview Tab */}
-                {activeTab === 'overview' && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="space-y-8"
-                    >
-                        {/* Stats Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            {stats.map((stat, index) => (
-                                <div key={index} className="bg-white rounded-xl shadow-lg p-6">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-gray-600 text-sm font-medium">{stat.title}</p>
-                                            <p className="text-2xl font-bold text-gray-900 mt-1">{stat.value}</p>
-                                            <p className="text-green-600 text-sm font-medium mt-1">{stat.change}</p>
-                                        </div>
-                                        <div className={`w-12 h-12 ${stat.color} rounded-lg flex items-center justify-center`}>
-                                            <SafeIcon icon={stat.icon} className="w-6 h-6 text-white" />
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+  const tabs = [
+    { id: 'overview', label: "Vue d'ensemble", icon: FiTrendingUp },
+    { id: 'users', label: 'Utilisateurs', icon: FiUsers },
+    { id: 'payments', label: 'Paiements', icon: FiDollarSign },
+    { id: 'settings', label: 'Paramètres', icon: FiSettings },
+  ];
 
-                        {/* Charts */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                            <div className="bg-white rounded-xl shadow-lg p-6">
-                                <ReactECharts option={revenueChartOption} style={{ height: '300px' }} />
-                            </div>
-                            <div className="bg-white rounded-xl shadow-lg p-6">
-                                <ReactECharts option={userChartOption} style={{ height: '300px' }} />
-                            </div>
-                        </div>
+  // Historique de démonstration : les encaissements réels ne pourront être
+  // listés ici qu'une fois un PSP branché côté serveur.
+  const demoPayments = [
+    { id: 1, user: 'Koffi Mensah', amount: '500 FCFA', method: 'MTN Money', date: '2024-01-15', status: 'Confirmé' },
+    { id: 2, user: 'Ama Asante', amount: '500 FCFA', method: 'Orange Money', date: '2024-01-14', status: 'Confirmé' },
+    { id: 3, user: 'Ibrahim Traoré', amount: '500 FCFA', method: 'Moov Money', date: '2024-01-14', status: 'En attente' },
+    { id: 4, user: 'Fatou Diallo', amount: '1 500 FCFA', method: 'Carte bancaire', date: '2024-01-13', status: 'Confirmé' },
+  ];
 
-                        {/* Recent Activity */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                            <div className="bg-white rounded-xl shadow-lg p-6">
-                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Utilisateurs récents</h3>
-                                <div className="space-y-3">
-                                    {recentUsers.map(user => (
-                                        <div key={user.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                                            <div>
-                                                <p className="font-medium text-gray-900">{user.name}</p>
-                                                <p className="text-sm text-gray-600">{user.email}</p>
-                                            </div>
-                                            <div className="text-right">
-                                                <p className="text-sm text-gray-900">{user.cvCount} CV</p>
-                                                <p className="text-xs text-gray-500">{user.date}</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="bg-white rounded-xl shadow-lg p-6">
-                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Paiements récents</h3>
-                                <div className="space-y-3">
-                                    {recentPayments.map(payment => (
-                                        <div key={payment.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                                            <div>
-                                                <p className="font-medium text-gray-900">{payment.user}</p>
-                                                <p className="text-sm text-gray-600">{payment.method}</p>
-                                            </div>
-                                            <div className="text-right">
-                                                <p className="text-sm font-medium text-gray-900">{payment.amount}</p>
-                                                <span className={`inline-block px-2 py-1 rounded-full text-xs ${payment.status === 'Confirmé' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                                                    {payment.status}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
-                
-                {/* Users Tab */}
-                {activeTab === 'users' && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="bg-white rounded-xl shadow-lg p-6"
-                    >
-                        <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-lg font-semibold text-gray-900">Gestion des utilisateurs</h3>
-                            <button className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
-                                Exporter
-                            </button>
-                        </div>
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                                <thead className="bg-gray-50">
-                                    <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Utilisateur</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date d'inscription</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">CV créés</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="bg-white divide-y divide-gray-200">
-                                    {recentUsers.map(user => (
-                                        <tr key={user.id}>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm font-medium text-gray-900">{user.name}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm text-gray-900">{user.email}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm text-gray-900">{user.date}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm text-gray-900">{user.cvCount}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                                                <button className="text-blue-600 hover:text-blue-900"><SafeIcon icon={FiEye} className="w-4 h-4" /></button>
-                                                <button className="text-green-600 hover:text-green-900"><SafeIcon icon={FiEdit} className="w-4 h-4" /></button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </motion.div>
-                )}
+  const handleExportPayments = () => {
+    const csv = toCSV(demoPayments, [
+      { label: 'Utilisateur', get: (p) => p.user },
+      { label: 'Montant', get: (p) => p.amount },
+      { label: 'Méthode', get: (p) => p.method },
+      { label: 'Date', get: (p) => p.date },
+      { label: 'Statut', get: (p) => p.status },
+    ]);
+    downloadTextFile('paiements.csv', csv, { mimeType: 'text/csv;charset=utf-8', bom: true });
+    toast.success('Rapport CSV téléchargé.');
+  };
 
-                {/* Payments Tab */}
-                {activeTab === 'payments' && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="bg-white rounded-xl shadow-lg p-6"
-                    >
-                        <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-lg font-semibold text-gray-900">Gestion des paiements</h3>
-                            <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2">
-                                <SafeIcon icon={FiDownload} className="w-4 h-4" />
-                                <span>Rapport</span>
-                            </button>
-                        </div>
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                                <thead className="bg-gray-50">
-                                    <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Utilisateur</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Montant</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Méthode</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Statut</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="bg-white divide-y divide-gray-200">
-                                    {recentPayments.map(payment => (
-                                        <tr key={payment.id}>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm font-medium text-gray-900">{payment.user}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm text-gray-900">{payment.amount}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm text-gray-900">{payment.method}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap"><div className="text-sm text-gray-900">{payment.date}</div></td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${payment.status === 'Confirmé' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                                                    {payment.status}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </motion.div>
-                )}
+  const handleExportUsers = () => {
+    if (users.length === 0) {
+      toast.error('Aucun compte à exporter.');
+      return;
+    }
+    const csv = toCSV(users, [
+      { label: 'Nom', get: (u) => u.name },
+      { label: 'Email', get: (u) => u.email },
+      { label: 'Téléphone', get: (u) => u.phone },
+      { label: 'Administrateur', get: (u) => (u.isAdmin ? 'oui' : 'non') },
+      { label: 'Inscription', get: (u) => formatDate(u.createdAt) },
+    ]);
+    downloadTextFile('utilisateurs.csv', csv, { mimeType: 'text/csv;charset=utf-8', bom: true });
+    toast.success('Export CSV téléchargé.');
+  };
 
-                {/* Settings Tab */}
-                 {activeTab === 'settings' && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="space-y-6"
-                    >
-                        <div className="bg-white rounded-xl shadow-lg p-6">
-                            <h3 className="text-lg font-semibold text-gray-900 mb-6">Paramètres de la plateforme</h3>
-                            <div className="space-y-6">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">Prix du CV (FCFA)</label>
-                                    <input type="number" defaultValue="500" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">Email de contact</label>
-                                    <input type="email" defaultValue="contact@cvintelligence.tg" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">Maintenance mode</label>
-                                    <div className="flex items-center">
-                                        <input type="checkbox" className="h-4 w-4 text-blue-600 rounded" />
-                                        <span className="ml-2 text-gray-700">Activer le mode maintenance</span>
-                                    </div>
-                                </div>
-                                <button className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors">
-                                    Sauvegarder les paramètres
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
-            </div>
+  const handleSaveSettings = (event) => {
+    event.preventDefault();
+    setSavingSettings(true);
+    const saved = writeJSON(SETTINGS_KEY, settings);
+    setSavingSettings(false);
+    if (saved) toast.success('Paramètres enregistrés.');
+    else toast.error("Les paramètres n'ont pas pu être enregistrés.");
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 py-12">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <motion.header initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900">Tableau de bord administrateur</h1>
+          <p className="mt-2 text-gray-600">Pilotage de la plateforme CV Intelligence</p>
+        </motion.header>
+
+        <div className="mb-8 border-b border-gray-200">
+          <nav className="-mb-px flex flex-wrap gap-x-8" role="tablist">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 border-b-2 px-1 py-2 text-sm font-medium ${
+                  activeTab === tab.id
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                }`}
+              >
+                <SafeIcon icon={tab.icon} className="h-4 w-4" />
+                {tab.label}
+              </button>
+            ))}
+          </nav>
         </div>
-    );
+
+        {activeTab === 'overview' && (
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="space-y-8">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+              {demoStats.map((stat) => (
+                <div key={stat.title} className="rounded-xl bg-white p-6 shadow-lg">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-600">{stat.title}</p>
+                      <p className="mt-1 text-2xl font-bold text-gray-900">{stat.value}</p>
+                      {!stat.real && <p className="mt-1 text-xs text-gray-400">Donnée de démonstration</p>}
+                    </div>
+                    <span className={`flex h-12 w-12 items-center justify-center rounded-lg ${stat.color}`}>
+                      <SafeIcon icon={stat.icon} className="h-6 w-6 text-white" />
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <SafeIcon icon={FiAlertTriangle} className="mt-0.5 h-5 w-5 flex-shrink-0" />
+              <p>
+                Sans serveur, cette page ne voit que les comptes créés dans ce navigateur. Les graphiques et les
+                indicateurs financiers sont des exemples destinés à la maquette.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+              <div className="rounded-xl bg-white p-6 shadow-lg">
+                <ReactECharts option={revenueChartOption} style={{ height: '300px' }} />
+              </div>
+              <div className="rounded-xl bg-white p-6 shadow-lg">
+                <ReactECharts option={userChartOption} style={{ height: '300px' }} />
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'users' && (
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-white p-6 shadow-lg">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <h2 className="text-lg font-semibold text-gray-900">Comptes enregistrés ({users.length})</h2>
+              <button
+                type="button"
+                onClick={handleExportUsers}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700"
+              >
+                <SafeIcon icon={FiDownload} className="h-4 w-4" />
+                Exporter en CSV
+              </button>
+            </div>
+
+            {loadingUsers ? (
+              <p className="py-8 text-center text-gray-500">Chargement…</p>
+            ) : users.length === 0 ? (
+              <p className="py-8 text-center text-gray-500">Aucun compte enregistré.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <caption className="sr-only">Liste des comptes utilisateurs</caption>
+                  <thead className="bg-gray-50">
+                    <tr>
+                      {['Utilisateur', 'Email', 'Téléphone', 'Inscription', 'Rôle'].map((header) => (
+                        <th
+                          key={header}
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"
+                        >
+                          {header}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 bg-white">
+                    {users.map((user) => (
+                      <tr key={user.id}>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">{user.name}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{user.email}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{user.phone || '—'}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{formatDate(user.createdAt)}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
+                              user.isAdmin ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'
+                            }`}
+                          >
+                            {user.isAdmin ? 'Administrateur' : 'Utilisateur'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </motion.div>
+        )}
+
+        {activeTab === 'payments' && (
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-white p-6 shadow-lg">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">Historique des paiements</h2>
+                <p className="mt-1 text-sm text-gray-500">Données de démonstration — en attente du branchement d'un prestataire de paiement.</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportPayments}
+                className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-white transition-colors hover:bg-green-700"
+              >
+                <SafeIcon icon={FiDownload} className="h-4 w-4" />
+                Rapport CSV
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <caption className="sr-only">Historique des paiements</caption>
+                <thead className="bg-gray-50">
+                  <tr>
+                    {['Utilisateur', 'Montant', 'Méthode', 'Date', 'Statut'].map((header) => (
+                      <th
+                        key={header}
+                        scope="col"
+                        className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"
+                      >
+                        {header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 bg-white">
+                  {demoPayments.map((payment) => (
+                    <tr key={payment.id}>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">{payment.user}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{payment.amount}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{payment.method}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{payment.date}</td>
+                      <td className="whitespace-nowrap px-6 py-4">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
+                            payment.status === 'Confirmé' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                          }`}
+                        >
+                          {payment.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'settings' && (
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+            <form onSubmit={handleSaveSettings} className="max-w-xl space-y-6 rounded-xl bg-white p-6 shadow-lg">
+              <h2 className="text-lg font-semibold text-gray-900">Paramètres de la plateforme</h2>
+
+              <div>
+                <label htmlFor="price" className="mb-2 block text-sm font-medium text-gray-700">
+                  Prix du CV (FCFA)
+                </label>
+                <input
+                  id="price"
+                  type="number"
+                  min="0"
+                  step="50"
+                  value={settings.price}
+                  onChange={(event) => setSettings((prev) => ({ ...prev, price: Number(event.target.value) }))}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="contact-email" className="mb-2 block text-sm font-medium text-gray-700">
+                  Email de contact
+                </label>
+                <input
+                  id="contact-email"
+                  type="email"
+                  value={settings.contactEmail}
+                  onChange={(event) => setSettings((prev) => ({ ...prev, contactEmail: event.target.value }))}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  id="maintenance"
+                  type="checkbox"
+                  checked={settings.maintenance}
+                  onChange={(event) => setSettings((prev) => ({ ...prev, maintenance: event.target.checked }))}
+                  className="h-4 w-4 rounded text-blue-600"
+                />
+                <label htmlFor="maintenance" className="text-gray-700">
+                  Activer le mode maintenance
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="rounded-lg bg-blue-600 px-6 py-3 text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                {savingSettings ? 'Enregistrement…' : 'Enregistrer les paramètres'}
+              </button>
+            </form>
+          </motion.div>
+        )}
+      </div>
+    </div>
+  );
 };
 
 export default AdminDashboard;

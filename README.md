@@ -1,91 +1,82 @@
-# CVAI
+# CV Intelligence
 
-CVAI is a modern, AI-powered CV builder that helps users create, analyze, and adapt their resumes for job applications.
+Plateforme de création, d'analyse et d'adaptation de CV, avec génération de lettre de motivation.
 
-## Features
+## Fonctionnalités
 
-- **AI-Powered CV Creation:** Quickly generate professional CVs with AI assistance.
-- **CV Analysis:** Get instant feedback on your CV with our AI-driven analysis tool.
-- **CV Adaptation:** Tailor your CV for specific job descriptions to increase your chances of success.
-- **User Dashboard:** Manage your CVs, track application stats, and more.
+- **Création guidée** — assistant en 6 étapes, 3 modèles, validation des champs et brouillon enregistré automatiquement.
+- **Analyse de CV** — score, compatibilité ATS, points forts et axes d'amélioration déduits du contenu réel (gratuit, sans compte).
+- **Mise à jour** — nouvelle version d'un CV existant à partir d'une liste de modifications, sans écraser l'original.
+- **Adaptation à une offre** — compétences et expériences réordonnées selon les mots-clés de l'annonce, score de compatibilité, **et lettre de motivation générée à partir du CV et de l'offre**.
+- **Export PDF** — via l'impression du navigateur (« Enregistrer au format PDF »), après déblocage du document.
+- **Espace administrateur** — comptes enregistrés, export CSV, paramètres de la plateforme.
 
-## Getting Started
-
-### Prerequisites
-
-- Node.js (v14 or higher)
-- npm or yarn
-
-### Installation
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-repo/cvai.git
-   cd cvai
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-   or
-   ```bash
-   yarn install
-   ```
-
-### Running the Application
-
-To start the development server, run:
+## Démarrer
 
 ```bash
-npm run dev
-```
-or
-```bash
-yarn dev
+npm install
+npm run dev      # http://localhost:5173
 ```
 
-The application will be available at `http://localhost:3000`.
-
-### Building for Production
-
-To create a production-ready build, run:
+Autres commandes :
 
 ```bash
-npm run build
-```
-or
-```bash
-yarn build
+npm run lint     # ESLint
+npm run build    # lint + build de production dans dist/
+npm run preview  # sert le build de production
 ```
 
-The optimized files will be located in the `dist` directory.
+> Il n'y a pas encore de suite de tests automatisée : `npm run test` n'existe pas.
 
-### Running Tests
+## Comptes de démonstration
 
-To run the test suite, use:
+Créés au premier lancement dans le navigateur :
 
-```bash
-npm run test
+| Rôle | Email | Mot de passe |
+| --- | --- | --- |
+| Administrateur | `admin@cvai.com` | `adminpassword` |
+| Utilisateur | `test@cvai.com` | `testpassword` |
+
+## État du projet : ce qui n'est pas encore branché
+
+Cette version fonctionne **entièrement dans le navigateur**. Trois briques restent à construire côté serveur — les points d'entrée sont isolés pour que le branchement ne touche qu'un fichier :
+
+| Brique | Où | Ce qu'il faut faire |
+| --- | --- | --- |
+| Authentification | `src/api.js` | Comptes et jetons sont simulés et stockés localement. Passer à une authentification serveur (Supabase est déjà en dépendance) : hachage côté serveur, jetons signés, contrôle des droits administrateur sur chaque requête. |
+| Analyse / rédaction | `src/utils/ai.js` | Les calculs sont réels mais lexicaux (extraction de mots-clés, recouvrement). Remplacer par des appels à un modèle de langage, côté serveur. |
+| Paiement | `src/pages/Payment.jsx` | Aucun encaissement réel. Brancher un prestataire (Mobile Money, carte) et confirmer le paiement **par webhook serveur**, jamais depuis le navigateur. |
+
+Autres limites assumées :
+
+- **Le contenu d'un PDF importé n'est pas extrait.** L'interface le dit explicitement plutôt que de simuler une extraction. Les offres au format `.txt` sont lues réellement.
+- **Les données vivent dans le stockage local du navigateur** : effacer les données de navigation supprime les CV. C'est indiqué dans la page Confidentialité.
+
+## Architecture
+
 ```
-or
-```bash
-yarn test
+src/
+  api.js                  Backend simulé (contrat { success, data, error })
+  config/constants.js     Prix, limites d'import, modèles
+  contexts/               Auth, CV (persistance par compte), notifications
+  hooks/                  useSessionState (parcours multi-étapes)
+  utils/
+    cv.js                 Modèle de données, normalisation, validation
+    ai.js                 Mots-clés, compatibilité, adaptation, lettre
+    files.js              Validation des imports, redimensionnement photo
+    print.js              Export PDF via impression
+    storage.js            localStorage tolérant aux pannes
+  components/
+    layout/               Navbar, Footer, routes privées et admin
+    ui/                   Composants partagés (import de fichier, étapes, A4…)
+    cv_templates/         Modèles de CV et lettre de motivation
+  pages/
 ```
 
-## Technologies Used
+## Technologies
 
-- **React:** A JavaScript library for building user interfaces.
-- **Vite:** A fast build tool and development server for modern web projects.
-- **Tailwind CSS:** A utility-first CSS framework for rapid UI development.
-- **Framer Motion:** A production-ready motion library for React.
-- **React Router:** A declarative routing library for React applications.
-- **React Icons:** A library of popular icon sets for React projects.
+React 18, Vite, React Router 7, Tailwind CSS, Framer Motion, ECharts (chargé à la demande), React Icons.
 
-## Contributing
+## Licence
 
-Contributions are welcome! Please feel free to open an issue or submit a pull request.
-
-## License
-
-This project is licensed under the MIT License.
+MIT.

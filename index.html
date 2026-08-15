@@ -1,19 +1,45 @@
 <!doctype html>
-<html lang="en">
+<!--
+  Corrections : la langue déclarée était l'anglais sur une application
+  intégralement en français (impact direct sur les lecteurs d'écran et la
+  correction orthographique), le titre affiché dans l'onglet et les partages
+  était « Vite + React », la description et l'auteur étaient les valeurs
+  d'exemple du gabarit de départ, et le favicon pointait vers un fichier absent.
+-->
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="A Vite + React application optimized for SEO with proper meta tags and titles." />
-    <meta name="keywords" content="React, Vite, SEO, Web Development, JavaScript" />
-    <meta name="author" content="Your Name" />
-    <meta property="og:title" content="Vite + React SEO-Friendly App" />
-    <meta property="og:description" content="A Vite + React application optimized for SEO." />
+    <meta name="theme-color" content="#2563eb" />
+
+    <title>CV Intelligence — Créez, analysez et adaptez votre CV</title>
+    <meta
+      name="description"
+      content="Créez un CV professionnel, analysez-le gratuitement, adaptez-le à chaque offre d'emploi et générez votre lettre de motivation."
+    />
+    <meta name="keywords" content="CV, curriculum vitae, lettre de motivation, emploi, candidature, ATS, Togo, Afrique" />
+
     <meta property="og:type" content="website" />
-    <title>Vite + React</title>
+    <meta property="og:site_name" content="CV Intelligence" />
+    <meta property="og:title" content="CV Intelligence — Créez, analysez et adaptez votre CV" />
+    <meta
+      property="og:description"
+      content="Créez un CV professionnel, analysez-le gratuitement, adaptez-le à chaque offre d'emploi et générez votre lettre de motivation."
+    />
+    <meta property="og:locale" content="fr_FR" />
+    <meta name="twitter:card" content="summary" />
+
+    <!-- Favicon en ligne : évite une requête 404 vers /vite.svg. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232563eb'/%3E%3Ctext x='16' y='22' font-family='Arial,sans-serif' font-size='15' font-weight='bold' fill='white' text-anchor='middle'%3ECV%3C/text%3E%3C/svg%3E"
+    />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      Cette application nécessite JavaScript. Veuillez l'activer dans votre navigateur pour utiliser CV Intelligence.
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
