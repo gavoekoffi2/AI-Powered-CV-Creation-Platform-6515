@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import * as FiIcons from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,22 +7,58 @@ import SafeIcon from '../common/SafeIcon';
 const { FiUser, FiMail, FiPhone, FiEdit, FiSave, FiXCircle } = FiIcons;
 
 const Profile = () => {
-    const { user } = useAuth();
+    const { user, updateProfile } = useAuth();
     const [isEditing, setIsEditing] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const [successMessage, setSuccessMessage] = useState('');
     const [formData, setFormData] = useState({
         name: user?.name || '',
         email: user?.email || '',
         phone: user?.phone || '',
     });
 
+    // The user is resolved asynchronously on a page refresh, so seed the form
+    // once it arrives (and after every successful save).
+    useEffect(() => {
+        if (user) {
+            setFormData({
+                name: user.name || '',
+                email: user.email || '',
+                phone: user.phone || '',
+            });
+        }
+    }, [user]);
+
     const handleInputChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
+        setError('');
     };
 
-    const handleSave = () => {
-        // Here you would typically call an API to update the user profile
-        console.log('Profile saved:', formData);
+    const handleSave = async () => {
+        setSaving(true);
+        setError('');
+        setSuccessMessage('');
+
+        const result = await updateProfile(formData);
+
+        setSaving(false);
+        if (result.success) {
+            setIsEditing(false);
+            setSuccessMessage('Profil mis à jour.');
+        } else {
+            setError(result.error || 'La mise à jour du profil a échoué.');
+        }
+    };
+
+    const handleCancel = () => {
+        setFormData({
+            name: user?.name || '',
+            email: user?.email || '',
+            phone: user?.phone || '',
+        });
+        setError('');
         setIsEditing(false);
     };
 
@@ -41,14 +77,16 @@ const Profile = () => {
                                 <>
                                     <button
                                         onClick={handleSave}
-                                        className="mr-2 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none"
+                                        disabled={saving}
+                                        className="mr-2 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <SafeIcon icon={FiSave} className="mr-2" />
-                                        Sauvegarder
+                                        {saving ? 'Enregistrement...' : 'Sauvegarder'}
                                     </button>
                                     <button
-                                        onClick={() => setIsEditing(false)}
-                                        className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none"
+                                        onClick={handleCancel}
+                                        disabled={saving}
+                                        className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none disabled:opacity-50"
                                     >
                                         <SafeIcon icon={FiXCircle} className="mr-2" />
                                         Annuler
@@ -65,6 +103,17 @@ const Profile = () => {
                             )}
                         </div>
                     </div>
+
+                    {error && (
+                        <div className="mb-6 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg">
+                            {error}
+                        </div>
+                    )}
+                    {successMessage && (
+                        <div className="mb-6 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg">
+                            {successMessage}
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div className="md:col-span-1 text-center">

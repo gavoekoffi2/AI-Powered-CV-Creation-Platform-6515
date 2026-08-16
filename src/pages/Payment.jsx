@@ -11,9 +11,13 @@ const Payment = () => {
   const [paymentMethod, setPaymentMethod] = useState('mobile');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [provider, setProvider] = useState('mtn');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
   const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState(false);
-  const { cvData } = useCV();
+  const [error, setError] = useState('');
+  const { cvData, markCVAsPaid } = useCV();
   const navigate = useNavigate();
 
   const paymentMethods = [
@@ -27,25 +31,51 @@ const Payment = () => {
     { id: 'orange', name: 'Orange Money', color: 'bg-orange-500' }
   ];
 
+  const validatePayment = () => {
+    if (paymentMethod === 'mobile') {
+      const digits = phoneNumber.replace(/[^0-9]/g, '');
+      if (digits.length < 8) {
+        return 'Veuillez saisir un numéro de téléphone valide.';
+      }
+    } else if (paymentMethod === 'card') {
+      const digits = cardNumber.replace(/\s/g, '');
+      if (!/^[0-9]{13,19}$/.test(digits)) {
+        return 'Numéro de carte invalide.';
+      }
+      if (!/^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(cardExpiry)) {
+        return "Date d'expiration invalide (format MM/AA).";
+      }
+      if (!/^[0-9]{3,4}$/.test(cardCvv)) {
+        return 'CVV invalide.';
+      }
+    }
+    return '';
+  };
+
   const handlePayment = async () => {
     if (!cvData) {
       navigate('/create-cv');
       return;
     }
 
+    const validationError = validatePayment();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setError('');
     setProcessing(true);
     // Simulate payment processing
     setTimeout(() => {
       setProcessing(false);
       setSuccess(true);
 
-      // Simulate PDF generation and download
+      // Unlock the CV, then open the preview which triggers the print/PDF
+      // dialog on arrival.
+      markCVAsPaid(cvData.id);
       setTimeout(() => {
-        const link = document.createElement('a');
-        link.href = '#'; // In real app, this would be the PDF blob URL
-        link.download = 'mon-cv-intelligent.pdf';
-        link.click();
-        navigate('/dashboard');
+        navigate('/preview-cv?print=1');
       }, 2000);
 
     }, 3000);
@@ -63,10 +93,10 @@ const Payment = () => {
             <SafeIcon icon={FiCheck} className="w-8 h-8 text-green-600" />
           </div>
           <h2 className="text-2xl font-bold text-gray-900 mb-4">Paiement réussi !</h2>
-          <p className="text-gray-600 mb-6">Votre CV a été généré avec succès. Le téléchargement va commencer automatiquement.</p>
+          <p className="text-gray-600 mb-6">Votre CV a été débloqué. La fenêtre de téléchargement PDF va s'ouvrir automatiquement.</p>
           <div className="flex items-center justify-center space-x-2 text-blue-600">
             <SafeIcon icon={FiDownload} className="w-5 h-5 animate-bounce" />
-            <span>Téléchargement en cours...</span>
+            <span>Préparation du PDF...</span>
           </div>
         </motion.div>
       </div>
@@ -197,19 +227,43 @@ const Payment = () => {
                     <h3 className="text-lg font-semibold text-gray-900">Carte bancaire</h3>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">Numéro de carte</label>
-                        <input type="text" placeholder="1234 5678 9012 3456" className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                        <input
+                            type="text"
+                            value={cardNumber}
+                            onChange={(e) => setCardNumber(e.target.value)}
+                            placeholder="1234 5678 9012 3456"
+                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">Date d'expiration</label>
-                            <input type="text" placeholder="MM/AA" className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                            <input
+                                type="text"
+                                value={cardExpiry}
+                                onChange={(e) => setCardExpiry(e.target.value)}
+                                placeholder="MM/AA"
+                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">CVV</label>
-                            <input type="text" placeholder="123" className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                            <input
+                                type="text"
+                                value={cardCvv}
+                                onChange={(e) => setCardCvv(e.target.value)}
+                                placeholder="123"
+                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
                         </div>
                     </div>
                 </div>
+            )}
+
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg mb-4">
+                {error}
+              </div>
             )}
 
             {/* Payment Button */}

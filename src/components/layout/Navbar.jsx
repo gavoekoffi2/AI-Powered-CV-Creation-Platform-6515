@@ -4,17 +4,22 @@ import { motion } from 'framer-motion';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../../common/SafeIcon';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCV } from '../../contexts/CVContext';
 
-const { FiMenu, FiX, FiUser, FiLogOut, FiSettings } = FiIcons;
+const { FiMenu, FiX, FiUser, FiLogOut } = FiIcons;
 
 const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { user, logout } = useAuth();
+  const { clearCVs } = useCV();
   const navigate = useNavigate();
   const location = useLocation();
 
   const handleLogout = () => {
     logout();
+    // Drop the locally stored CVs so the next user of this browser does not
+    // inherit them.
+    clearCVs();
     navigate('/');
     setIsMenuOpen(false);
   };

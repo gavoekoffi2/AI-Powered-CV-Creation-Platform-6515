@@ -5,22 +5,40 @@ import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import { useCV } from '../contexts/CVContext';
 
-const { FiUpload, FiEdit, FiSave, FiPlus, FiTrash2 } = FiIcons;
+const { FiUpload, FiEdit, FiSave, FiPlus, FiTrash2, FiFileText } = FiIcons;
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const UpdateCV = () => {
     const [file, setFile] = useState(null);
     const [updateInstructions, setUpdateInstructions] = useState('');
     const [modifications, setModifications] = useState([]);
     const [processing, setProcessing] = useState(false);
-    const [step, setStep] = useState(1); // 1: Upload, 2: Instructions, 3: Review
-    const { generateCV } = useCV();
+    const [error, setError] = useState('');
+    // A CV already stored on the account can be updated without re-uploading it.
+    const { cvData, selectCV } = useCV();
+    const [step, setStep] = useState(cvData ? 2 : 1); // 1: Source, 2: Instructions, 3: Review
     const navigate = useNavigate();
 
+    const sourceLabel = cvData
+        ? `${cvData.personalInfo?.firstName || ''} ${cvData.personalInfo?.lastName || ''}`.trim() || 'CV de votre compte'
+        : file?.name;
+
     const handleFileUpload = (selectedFile) => {
-        if (selectedFile && selectedFile.type === 'application/pdf') {
-            setFile(selectedFile);
-            setStep(2);
+        if (!selectedFile) return;
+
+        if (selectedFile.type !== 'application/pdf') {
+            setError('Seuls les fichiers PDF sont acceptés.');
+            return;
         }
+        if (selectedFile.size > MAX_FILE_SIZE) {
+            setError('Le fichier ne doit pas dépasser 10 Mo.');
+            return;
+        }
+
+        setError('');
+        setFile(selectedFile);
+        setStep(2);
     };
 
     const addModification = () => {
@@ -40,10 +58,28 @@ const UpdateCV = () => {
 
     const handleUpdate = async () => {
         setProcessing(true);
-        // Simulate AI processing
+        setError('');
+
+        // Simulate AI processing, then hand the resulting draft to the editor so
+        // the user can review it before generating and paying.
         setTimeout(() => {
+            const requestedChanges = [
+                updateInstructions.trim(),
+                ...modifications
+                    .filter(mod => mod.description.trim())
+                    .map(mod => `[${mod.type}] ${mod.description.trim()}`)
+            ].filter(Boolean);
+
+            const draft = {
+                ...(cvData || {}),
+                sourceFile: file?.name || cvData?.sourceFile,
+                updateInstructions: requestedChanges,
+                updatedAt: new Date().toISOString()
+            };
+
+            selectCV(draft);
             setProcessing(false);
-            navigate('/payment');
+            navigate('/create-cv');
         }, 3000);
     };
 
@@ -90,6 +126,11 @@ const UpdateCV = () => {
                         className="bg-white rounded-2xl shadow-xl p-8"
                     >
                         <h2 className="text-2xl font-bold text-gray-900 mb-6">Télécharger votre CV actuel</h2>
+                        {error && (
+                            <div className="mb-6 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg">
+                                {error}
+                            </div>
+                        )}
                         <div className="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center hover:border-gray-400 transition-colors">
                             <SafeIcon icon={FiUpload} className="w-16 h-16 text-gray-400 mx-auto mb-6" />
                             {file ? (
@@ -212,10 +253,13 @@ const UpdateCV = () => {
                     >
                         <h2 className="text-2xl font-bold text-gray-900 mb-6">Révision des modifications</h2>
                         <div className="space-y-6 mb-8">
-                            {/* File Info */}
+                            {/* Source Info */}
                             <div className="bg-gray-50 rounded-lg p-4">
-                                <h3 className="font-semibold text-gray-900 mb-2">Fichier source</h3>
-                                <p className="text-gray-700">{file?.name}</p>
+                                <h3 className="font-semibold text-gray-900 mb-2">CV source</h3>
+                                <p className="text-gray-700 flex items-center space-x-2">
+                                    <SafeIcon icon={FiFileText} className="w-4 h-4 text-gray-500" />
+                                    <span>{sourceLabel || 'Non défini'}</span>
+                                </p>
                             </div>
                             {/* General Instructions */}
                             {updateInstructions && (
@@ -252,7 +296,7 @@ const UpdateCV = () => {
                                 <div>
                                     <p className="text-yellow-800 font-medium">Traitement IA</p>
                                     <p className="text-yellow-700 text-sm">
-                                        Notre IA va analyser votre CV existant et appliquer toutes les modifications demandées tout en préservant la cohérence et le professionnalisme.
+                                        Notre IA va analyser votre CV existant et appliquer les modifications demandées. Vous serez ensuite redirigé vers l'éditeur pour relire et valider le résultat avant génération.
                                     </p>
                                 </div>
                             </div>

@@ -5,7 +5,16 @@ import * as FiIcons from 'react-icons/fi';
 const { FiMail, FiPhone, FiMapPin, FiGlobe, FiBriefcase, FiBook, FiCode, FiHeart } = FiIcons;
 
 const ClassicTemplate = ({ data }) => {
-  const { personalInfo, summary, experience, education, skills, languages } = data;
+  // Templates are rendered from user-entered data that may still be partial,
+  // so every collection falls back to an empty value instead of crashing.
+  const {
+    personalInfo = {},
+    summary = '',
+    experience = [],
+    education = [],
+    skills = [],
+    languages = []
+  } = data || {};
 
   return (
     <div className="w-full h-full bg-white font-sans text-gray-800 p-8">

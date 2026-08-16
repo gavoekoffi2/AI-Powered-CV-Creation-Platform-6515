@@ -87,6 +87,25 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
+    const updateProfile = async (updates) => {
+        if (!token) {
+            return { success: false, error: 'Session expirée. Veuillez vous reconnecter.' };
+        }
+        try {
+            const response = await api.updateProfile(token, updates);
+            if (response.success) {
+                setUser(response.data.user);
+                return { success: true };
+            }
+            return response;
+        } catch (error) {
+            return {
+                success: false,
+                error: error.message || 'An unexpected error occurred.'
+            };
+        }
+    };
+
     const logout = () => {
         setUser(null);
         setToken(null);
@@ -99,8 +118,13 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        updateProfile,
         loading,
-        isAuthenticated: !!token,
+        // Only treat the session as authenticated once the profile behind the
+        // token has actually been resolved, so protected pages never render
+        // with a null user.
+        isAuthenticated: !!token && !!user,
+        isAdmin: !!user?.isAdmin,
     };
 
     return (

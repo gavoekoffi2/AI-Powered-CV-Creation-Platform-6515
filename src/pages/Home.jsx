@@ -40,7 +40,7 @@ const Home = () => {
                                 La première plateforme africaine de création de CV intelligents. Analysez, créez et optimisez vos CV pour décrocher l'emploi de vos rêves.
                             </p>
                             <div className="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
-                                <Link to="/create-cv" className="bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-8 py-4 rounded-lg font-semibold hover:from-yellow-600 hover:to-orange-600 transition-all transform hover:scale-105 flex items-center justify-center">
+                                <Link to="/create-cv?new=1" className="bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-8 py-4 rounded-lg font-semibold hover:from-yellow-600 hover:to-orange-600 transition-all transform hover:scale-105 flex items-center justify-center">
                                     Créer mon CV
                                     <SafeIcon icon={FiArrowRight} className="ml-2 w-5 h-5" />
                                 </Link>
@@ -141,7 +141,7 @@ const Home = () => {
                         <p className="text-xl text-gray-300 mb-8">
                             Rejoignez des milliers d'Africains qui ont déjà transformé leur carrière avec nos outils intelligents.
                         </p>
-                        <Link to="/create-cv" className="inline-flex items-center bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-8 py-4 rounded-lg font-semibold hover:from-yellow-600 hover:to-orange-600 transition-all transform hover:scale-105">
+                        <Link to="/create-cv?new=1" className="inline-flex items-center bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-8 py-4 rounded-lg font-semibold hover:from-yellow-600 hover:to-orange-600 transition-all transform hover:scale-105">
                             Commencer maintenant
                             <SafeIcon icon={FiArrowRight} className="ml-2 w-5 h-5" />
                         </Link>

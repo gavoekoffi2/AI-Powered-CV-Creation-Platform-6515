@@ -10,29 +10,49 @@ import { fr } from 'date-fns/locale';
 
 const { FiFileText, FiTrendingUp, FiDownload, FiEdit, FiTrash2, FiPlus, FiUser, FiCalendar, FiStar, FiEye, FiLogOut } = FiIcons;
 
+/** Formats a stored creation date, tolerating missing or malformed values. */
+const formatCreatedAt = (value) => {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return 'Date inconnue';
+    return format(date, 'dd MMM yyyy', { locale: fr });
+};
+
 const Dashboard = () => {
     const { user, logout } = useAuth();
-    const { cvHistory, deleteCV } = useCV();
+    const { cvHistory, deleteCV, selectCV, clearCVs, analysisResult } = useCV();
     const [selectedCV, setSelectedCV] = useState(null);
     const navigate = useNavigate();
 
+    const adaptedCVs = cvHistory.filter(cv => typeof cv.matchScore === 'number');
+    const averageMatchScore = adaptedCVs.length
+        ? Math.round(adaptedCVs.reduce((sum, cv) => sum + cv.matchScore, 0) / adaptedCVs.length)
+        : null;
+
     const stats = [
         { title: 'CV créés', value: cvHistory.length, icon: FiFileText, color: 'bg-blue-500' },
-        { title: 'Téléchargements', value: cvHistory.filter(cv => cv.isPaid).length, icon: FiDownload, color: 'bg-green-500' },
-        { title: 'Score moyen', value: '85/100', icon: FiTrendingUp, color: 'bg-purple-500' },
-        { title: 'Analyses', value: '12', icon: FiStar, color: 'bg-orange-500' }
+        { title: 'CV débloqués', value: cvHistory.filter(cv => cv.isPaid).length, icon: FiDownload, color: 'bg-green-500' },
+        { title: 'Score moyen', value: averageMatchScore ? `${averageMatchScore}/100` : '—', icon: FiTrendingUp, color: 'bg-purple-500' },
+        { title: 'Analyses', value: analysisResult ? 1 : 0, icon: FiStar, color: 'bg-orange-500' }
     ];
-    
+
     const handleDownload = (cv) => {
-        // Simulate PDF download
-        const link = document.createElement('a');
-        link.href = '#';
-        link.download = `CV-${cv.personalInfo?.firstName}-${cv.personalInfo?.lastName}.pdf`;
-        link.click();
+        // Load the CV into the preview page, which opens the print/PDF dialog.
+        selectCV(cv);
+        navigate('/preview-cv?print=1');
+    };
+
+    const handleView = (cv) => {
+        selectCV(cv);
+        navigate('/preview-cv');
+    };
+
+    const handleEdit = (cv) => {
+        selectCV(cv);
+        navigate('/update-cv');
     };
 
     const handleDelete = (cvId) => {
-        if (window.confirm('Are you sure you want to delete this CV?')) {
+        if (window.confirm('Voulez-vous vraiment supprimer ce CV ?')) {
             deleteCV(cvId);
             if (selectedCV?.id === cvId) {
                 setSelectedCV(null);
@@ -42,6 +62,7 @@ const Dashboard = () => {
 
     const handleLogout = () => {
         logout();
+        clearCVs();
         navigate('/auth');
     };
 
@@ -100,7 +121,7 @@ const Dashboard = () => {
                     >
                         <div className="flex items-center justify-between mb-6">
                             <h2 className="text-xl font-bold text-gray-900">Mes CV</h2>
-                            <Link to="/create-cv" className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
+                            <Link to="/create-cv?new=1" className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
                                 <SafeIcon icon={FiPlus} className="w-4 h-4" />
                                 <span>Nouveau CV</span>
                             </Link>
@@ -121,23 +142,23 @@ const Dashboard = () => {
                                                 <div className="flex items-center space-x-4 mt-2 text-xs text-gray-500">
                                                     <div className="flex items-center space-x-1">
                                                         <SafeIcon icon={FiCalendar} className="w-3 h-3" />
-                                                        <span>{format(new Date(cv.createdAt), 'dd MMM yyyy', { locale: fr })}</span>
+                                                        <span>{formatCreatedAt(cv.createdAt)}</span>
                                                     </div>
                                                     <span className={`px-2 py-1 rounded-full text-xs ${cv.isPaid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                                                        {cv.isPaid ? 'Téléchargé' : 'En attente'}
+                                                        {cv.isPaid ? 'Débloqué' : 'Paiement en attente'}
                                                     </span>
                                                 </div>
                                             </div>
                                             <div className="flex items-center space-x-2">
-                                                <button onClick={(e) => { e.stopPropagation(); setSelectedCV(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
+                                                <button title="Prévisualiser" onClick={(e) => { e.stopPropagation(); handleView(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
                                                     <SafeIcon icon={FiEye} className="w-4 h-4" />
                                                 </button>
                                                 {cv.isPaid && (
-                                                    <button onClick={(e) => { e.stopPropagation(); handleDownload(cv); }} className="p-2 text-gray-600 hover:text-green-600 transition-colors">
+                                                    <button title="Télécharger en PDF" onClick={(e) => { e.stopPropagation(); handleDownload(cv); }} className="p-2 text-gray-600 hover:text-green-600 transition-colors">
                                                         <SafeIcon icon={FiDownload} className="w-4 h-4" />
                                                     </button>
                                                 )}
-                                                <button onClick={(e) => e.stopPropagation()} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
+                                                <button title="Mettre à jour" onClick={(e) => { e.stopPropagation(); handleEdit(cv); }} className="p-2 text-gray-600 hover:text-blue-600 transition-colors">
                                                     <SafeIcon icon={FiEdit} className="w-4 h-4" />
                                                 </button>
                                                 <button onClick={(e) => { e.stopPropagation(); handleDelete(cv.id); }} className="p-2 text-gray-600 hover:text-red-600 transition-colors">
@@ -152,7 +173,7 @@ const Dashboard = () => {
                             <div className="text-center py-12">
                                 <SafeIcon icon={FiFileText} className="w-16 h-16 text-gray-300 mx-auto mb-4" />
                                 <p className="text-gray-600 mb-4">Aucun CV créé pour le moment</p>
-                                <Link to="/create-cv" className="inline-flex items-center space-x-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors">
+                                <Link to="/create-cv?new=1" className="inline-flex items-center space-x-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors">
                                     <SafeIcon icon={FiPlus} className="w-4 h-4" />
                                     <span>Créer mon premier CV</span>
                                 </Link>
@@ -210,18 +231,24 @@ const Dashboard = () => {
                                 </div>
                                 <div className="space-y-2">
                                     {!selectedCV.isPaid ? (
-                                        <Link to="/payment" className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors text-center block">
+                                        <button
+                                            onClick={() => { selectCV(selectedCV); navigate('/payment'); }}
+                                            className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors text-center block"
+                                        >
                                             Télécharger (500 FCFA)
-                                        </Link>
+                                        </button>
                                     ) : (
                                         <button onClick={() => handleDownload(selectedCV)} className="w-full bg-green-600 text-white py-3 rounded-lg font-medium hover:bg-green-700 transition-colors flex items-center justify-center space-x-2">
                                             <SafeIcon icon={FiDownload} className="w-4 h-4" />
                                             <span>Télécharger PDF</span>
                                         </button>
                                     )}
-                                    <Link to="/update-cv" className="w-full border border-blue-600 text-blue-600 py-3 rounded-lg font-medium hover:bg-blue-50 transition-colors text-center block">
+                                    <button
+                                        onClick={() => handleEdit(selectedCV)}
+                                        className="w-full border border-blue-600 text-blue-600 py-3 rounded-lg font-medium hover:bg-blue-50 transition-colors text-center block"
+                                    >
                                         Modifier
-                                    </Link>
+                                    </button>
                                 </div>
                             </div>
                         ) : (
@@ -242,7 +269,7 @@ const Dashboard = () => {
                 >
                     <h2 className="text-xl font-bold text-gray-900 mb-6">Actions rapides</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <Link to="/create-cv" className="flex items-center space-x-3 p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors">
+                        <Link to="/create-cv?new=1" className="flex items-center space-x-3 p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors">
                             <SafeIcon icon={FiPlus} className="w-8 h-8 text-blue-600" />
                             <div>
                                 <p className="font-medium text-gray-900">Créer un CV</p>

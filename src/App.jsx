@@ -1,12 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import './App.css';
 
 // Components
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
-import LoadingSpinner from './components/ui/LoadingSpinner';
 import PrivateRoute from './components/layout/PrivateRoute';
 
 // Pages
@@ -27,34 +25,33 @@ import { AuthProvider } from './contexts/AuthContext';
 import { CVProvider } from './contexts/CVContext';
 
 function App() {
-  const [isLoading, setIsLoading] = useState(false);
-
   return (
     <AuthProvider>
       <CVProvider>
         <Router>
           <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-            <AnimatePresence>
-              {isLoading && <LoadingSpinner />}
-            </AnimatePresence>
-            
             <Navbar />
             
             <main className="min-h-screen">
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/auth" element={<Auth />} />
+                {/* Free analysis: advertised as available without an account */}
+                <Route path="/analyze-cv" element={<AnalyzeCV />} />
 
                 {/* Protected Routes */}
                 <Route element={<PrivateRoute />}>
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/create-cv" element={<CreateCV />} />
-                  <Route path="/analyze-cv" element={<AnalyzeCV />} />
                   <Route path="/update-cv" element={<UpdateCV />} />
                   <Route path="/adapt-cv" element={<AdaptCV />} />
                   <Route path="/preview-cv" element={<PreviewCV />} />
                   <Route path="/payment" element={<Payment />} />
+                </Route>
+
+                {/* Admin-only routes */}
+                <Route element={<PrivateRoute adminOnly />}>
                   <Route path="/admin" element={<AdminDashboard />} />
                 </Route>
 

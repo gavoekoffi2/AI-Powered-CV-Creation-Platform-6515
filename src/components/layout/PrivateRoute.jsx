@@ -3,14 +3,22 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../ui/LoadingSpinner';
 
-const PrivateRoute = () => {
-    const { isAuthenticated, loading } = useAuth();
+const PrivateRoute = ({ adminOnly = false }) => {
+    const { isAuthenticated, isAdmin, loading } = useAuth();
 
     if (loading) {
         return <LoadingSpinner />;
     }
 
-    return isAuthenticated ? <Outlet /> : <Navigate to="/auth" replace />;
+    if (!isAuthenticated) {
+        return <Navigate to="/auth" replace />;
+    }
+
+    if (adminOnly && !isAdmin) {
+        return <Navigate to="/dashboard" replace />;
+    }
+
+    return <Outlet />;
 };
 
 export default PrivateRoute;

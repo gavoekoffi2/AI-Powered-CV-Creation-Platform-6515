@@ -38,7 +38,7 @@ const Footer = () => {
                     <div>
                         <h3 className="text-lg font-semibold mb-4">Services</h3>
                         <ul className="space-y-2">
-                            <li><Link to="/create-cv" className="text-gray-300 hover:text-white transition-colors">Créer un CV</Link></li>
+                            <li><Link to="/create-cv?new=1" className="text-gray-300 hover:text-white transition-colors">Créer un CV</Link></li>
                             <li><Link to="/analyze-cv" className="text-gray-300 hover:text-white transition-colors">Analyser un CV</Link></li>
                             <li><Link to="/update-cv" className="text-gray-300 hover:text-white transition-colors">Mettre à jour</Link></li>
                             <li><Link to="/adapt-cv" className="text-gray-300 hover:text-white transition-colors">Adapter à une offre</Link></li>

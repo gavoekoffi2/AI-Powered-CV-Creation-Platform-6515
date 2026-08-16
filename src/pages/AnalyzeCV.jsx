@@ -6,16 +6,33 @@ import { useCV } from '../contexts/CVContext';
 
 const { FiUpload, FiFileText, FiStar, FiCheckCircle, FiAlertCircle, FiTrendingUp } = FiIcons;
 
+const ACCEPTED_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+];
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+
 const AnalyzeCV = () => {
   const [file, setFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [error, setError] = useState('');
   const { analysisResult, analyzeCV } = useCV();
 
   const handleFileChange = (selectedFile) => {
-    if (selectedFile && (selectedFile.type === 'application/pdf' || selectedFile.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')) {
-      setFile(selectedFile);
+    if (!selectedFile) return;
+
+    if (!ACCEPTED_TYPES.includes(selectedFile.type)) {
+      setError('Formats acceptés : PDF ou DOCX.');
+      return;
     }
+    if (selectedFile.size > MAX_FILE_SIZE) {
+      setError('Le fichier ne doit pas dépasser 10 Mo.');
+      return;
+    }
+
+    setError('');
+    setFile(selectedFile);
   };
 
   const handleDrag = (e) => {
@@ -76,6 +93,11 @@ const AnalyzeCV = () => {
           {/* Upload Section */}
           <motion.div initial={{ opacity: 0, x: -50 }} animate={{ opacity: 1, x: 0 }} className="bg-white rounded-2xl shadow-xl p-6">
             <h2 className="text-2xl font-bold text-gray-900 mb-6">Télécharger votre CV</h2>
+            {error && (
+              <div className="mb-4 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg">
+                {error}
+              </div>
+            )}
             <div
               className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors ${dragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-gray-400'}`}
               onDragEnter={handleDrag}

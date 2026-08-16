@@ -5,7 +5,16 @@ import * as FiIcons from 'react-icons/fi';
 const { FiMail, FiPhone, FiMapPin, FiGlobe, FiBriefcase, FiBook, FiCode, FiHeart } = FiIcons;
 
 const CreativeTemplate = ({ data }) => {
-  const { personalInfo, summary, experience, education, skills, languages } = data;
+  // Templates are rendered from user-entered data that may still be partial,
+  // so every collection falls back to an empty value instead of crashing.
+  const {
+    personalInfo = {},
+    summary = '',
+    experience = [],
+    education = [],
+    skills = [],
+    languages = []
+  } = data || {};
 
   return (
     <div className="w-full h-full bg-gradient-to-br from-purple-50 to-indigo-100 font-sans text-gray-800 p-8">
@@ -15,7 +24,7 @@ const CreativeTemplate = ({ data }) => {
           {personalInfo.photo ? (
             <img src={personalInfo.photo} alt="Profile" className="w-full h-full object-cover" />
           ) : (
-            <div className="text-white text-4xl font-bold">{personalInfo.firstName.charAt(0)}{personalInfo.lastName.charAt(0)}</div>
+            <div className="text-white text-4xl font-bold">{(personalInfo.firstName || '').charAt(0)}{(personalInfo.lastName || '').charAt(0)}</div>
           )}
           <div className="absolute inset-0 rounded-full border-4 border-white"></div>
         </div>

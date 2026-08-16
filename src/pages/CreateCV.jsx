@@ -1,40 +1,65 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import { useCV } from '../contexts/CVContext';
 import { useAuth } from '../contexts/AuthContext';
 
-const { 
-  FiUser, FiBriefcase, FiBook, FiCode, FiGlobe, FiPlus, FiTrash2, 
-  FiSave, FiHeart, FiCamera, FiLayout 
+const {
+  FiUser, FiBriefcase, FiBook, FiCode, FiPlus, FiTrash2,
+  FiSave, FiHeart, FiCamera, FiLayout
 } = FiIcons;
+
+const MAX_PHOTO_SIZE = 2 * 1024 * 1024; // 2 MB
+
+const emptyForm = () => ({
+  personalInfo: {
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    address: '',
+    title: '',
+    field: '',
+    photo: null,
+    hobbies: ''
+  },
+  summary: '',
+  experience: [],
+  education: [],
+  skills: [],
+  languages: [],
+  template: 'modern'
+});
+
+/** Merges a stored CV over the empty shape so every field stays defined. */
+const withDefaults = (cv) => {
+  const base = emptyForm();
+  if (!cv) return base;
+  return {
+    ...base,
+    ...cv,
+    personalInfo: { ...base.personalInfo, ...(cv.personalInfo || {}) },
+    experience: Array.isArray(cv.experience) ? cv.experience : [],
+    education: Array.isArray(cv.education) ? cv.education : [],
+    skills: Array.isArray(cv.skills) ? cv.skills : [],
+    languages: Array.isArray(cv.languages) ? cv.languages : [],
+    template: cv.template || base.template
+  };
+};
 
 const CreateCV = () => {
   const [currentStep, setCurrentStep] = useState(0);
-  const [formData, setFormData] = useState({
-    personalInfo: {
-      firstName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      address: '',
-      title: '',
-      field: '',
-      photo: null,
-      hobbies: ''
-    },
-    summary: '',
-    experience: [],
-    education: [],
-    skills: [],
-    languages: [],
-    template: 'modern'
-  });
+  const { generateCV, cvData } = useCV();
+  const [searchParams] = useSearchParams();
+  const startBlank = searchParams.get('new') === '1';
+  // Coming back from the preview (or from the update flow) keeps the work in
+  // progress; "Nouveau CV" starts from a blank form.
+  const [formData, setFormData] = useState(() => (startBlank ? emptyForm() : withDefaults(cvData)));
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const { generateCV } = useCV();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -64,13 +89,25 @@ const CreateCV = () => {
   };
 
   const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        handleInputChange('personalInfo', 'photo', event.target.result);
-      };
-      reader.readAsDataURL(e.target.files[0]);
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setError('La photo doit être un fichier image.');
+      return;
     }
+    if (file.size > MAX_PHOTO_SIZE) {
+      setError('La photo ne doit pas dépasser 2 Mo.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setError('');
+      handleInputChange('personalInfo', 'photo', event.target.result);
+    };
+    reader.onerror = () => setError("Impossible de lire l'image sélectionnée.");
+    reader.readAsDataURL(file);
   };
 
   const addItem = (section) => {
@@ -90,23 +127,78 @@ const CreateCV = () => {
     }));
   };
 
+  /** Returns an error message for the current step, or '' when it is valid. */
+  const validateStep = (step) => {
+    const { firstName, lastName, title, email } = formData.personalInfo;
+
+    if (step === 1) {
+      if (!firstName.trim() || !lastName.trim()) {
+        return 'Le prénom et le nom sont requis.';
+      }
+      if (!title.trim()) {
+        return 'Le titre professionnel est requis.';
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return 'Une adresse email valide est requise.';
+      }
+    }
+
+    if (step === 2 && formData.experience.some(exp => !exp.position.trim() || !exp.company.trim())) {
+      return 'Chaque expérience doit indiquer un poste et une entreprise.';
+    }
+
+    if (step === 3 && formData.education.some(edu => !edu.degree.trim() || !edu.institution.trim())) {
+      return 'Chaque formation doit indiquer un diplôme et un établissement.';
+    }
+
+    if (step === 4) {
+      if (formData.skills.some(skill => !skill.name.trim())) {
+        return 'Chaque compétence doit avoir un nom.';
+      }
+      if (formData.languages.some(lang => !lang.name.trim())) {
+        return 'Chaque langue doit avoir un nom.';
+      }
+    }
+
+    return '';
+  };
+
   const handleSubmit = async () => {
     if (!user) {
       navigate('/auth');
       return;
     }
+
+    // The last step is reachable directly, so re-check every step before saving.
+    for (let step = 0; step < steps.length; step += 1) {
+      const stepError = validateStep(step);
+      if (stepError) {
+        setCurrentStep(step);
+        setError(stepError);
+        return;
+      }
+    }
+
     setLoading(true);
+    setError('');
     try {
       await generateCV(formData);
       navigate('/preview-cv');
-    } catch (error) {
-      console.error('Erreur lors de la génération du CV:', error);
+    } catch (err) {
+      setError(err.message || 'Erreur lors de la génération du CV.');
     } finally {
       setLoading(false);
     }
   };
 
   const nextStep = () => {
+    const stepError = validateStep(currentStep);
+    if (stepError) {
+      setError(stepError);
+      return;
+    }
+    setError('');
+
     if (currentStep < steps.length - 1) {
       setCurrentStep(currentStep + 1);
     } else {
@@ -116,6 +208,7 @@ const CreateCV = () => {
 
   const prevStep = () => {
     if (currentStep > 0) {
+      setError('');
       setCurrentStep(currentStep - 1);
     }
   };
@@ -286,6 +379,11 @@ const CreateCV = () => {
           <h2 className="text-2xl font-bold text-gray-900 mt-4">{steps[currentStep].title}</h2>
         </div>
         <motion.div key={currentStep} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="bg-white rounded-2xl shadow-xl p-8">
+          {error && (
+            <div className="mb-6 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg">
+              {error}
+            </div>
+          )}
           {renderStepContent()}
         </motion.div>
         <div className="flex justify-between mt-8">

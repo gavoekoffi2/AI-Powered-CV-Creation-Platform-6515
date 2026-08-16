@@ -5,7 +5,9 @@ import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import { useCV } from '../contexts/CVContext';
 
-const { FiUpload, FiTarget, FiSave, FiFileText, FiTrendingUp } = FiIcons;
+const { FiTarget, FiSave, FiFileText, FiTrendingUp } = FiIcons;
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const AdaptCV = () => {
   const [cvFile, setCvFile] = useState(null);
@@ -13,22 +15,39 @@ const AdaptCV = () => {
   const [jobDescription, setJobDescription] = useState('');
   const [processing, setProcessing] = useState(false);
   const [matchScore, setMatchScore] = useState(null);
+  const [error, setError] = useState('');
   const [step, setStep] = useState(1);
   const { adaptCVToJob, cvData } = useCV();
   const navigate = useNavigate();
 
+  /** Validates a PDF upload, returning an error message or ''. */
+  const validatePdf = (file) => {
+    if (!file) return 'Aucun fichier sélectionné.';
+    if (file.type !== 'application/pdf') return 'Seuls les fichiers PDF sont acceptés.';
+    if (file.size > MAX_FILE_SIZE) return 'Le fichier ne doit pas dépasser 10 Mo.';
+    return '';
+  };
+
   const handleCVUpload = (file) => {
-    if (file && file.type === 'application/pdf') {
-      setCvFile(file);
+    const validationError = validatePdf(file);
+    if (validationError) {
+      setError(validationError);
+      return;
     }
+    setError('');
+    setCvFile(file);
   };
 
   const handleJobUpload = (file) => {
-    if (file && file.type === 'application/pdf') {
-      setJobFile(file);
-      // Simulate PDF text extraction
-      setJobDescription("Nous recherchons un développeur Full Stack expérimenté pour rejoindre notre équipe dynamique. Le candidat idéal possède une solide expérience en React, Node.js, et dans la gestion de bases de données. Une connaissance des méthodologies Agile est un plus.");
+    const validationError = validatePdf(file);
+    if (validationError) {
+      setError(validationError);
+      return;
     }
+    setError('');
+    setJobFile(file);
+    // Simulate PDF text extraction
+    setJobDescription("Nous recherchons un développeur Full Stack expérimenté pour rejoindre notre équipe dynamique. Le candidat idéal possède une solide expérience en React, Node.js, et dans la gestion de bases de données. Une connaissance des méthodologies Agile est un plus.");
   };
 
   const handleAdaptation = async () => {
@@ -43,12 +62,18 @@ const AdaptCV = () => {
   };
   
   const handleFinalGeneration = async () => {
+    if (!cvData) {
+      setError("L'adaptation s'applique à un CV créé sur la plateforme. Créez d'abord votre CV, puis revenez sur cette page.");
+      return;
+    }
+
     setProcessing(true);
+    setError('');
     try {
       await adaptCVToJob(jobDescription, cvData);
-      navigate('/payment');
-    } catch (error) {
-      console.error('Erreur lors de l\'adaptation:', error);
+      navigate('/preview-cv');
+    } catch (err) {
+      setError(err.message || "Erreur lors de l'adaptation du CV.");
     } finally {
       setProcessing(false);
     }
@@ -82,6 +107,21 @@ const AdaptCV = () => {
             ))}
           </div>
         </div>
+
+        {error && (
+          <div className="max-w-2xl mx-auto mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-center">
+            {error}
+          </div>
+        )}
+
+        {!cvData && step === 1 && (
+          <div className="max-w-2xl mx-auto mb-6 bg-yellow-50 border border-yellow-200 text-yellow-800 px-4 py-3 rounded-lg text-center">
+            L'adaptation s'applique à un CV créé sur la plateforme.{' '}
+            <button onClick={() => navigate('/create-cv?new=1')} className="underline font-medium">
+              Créer mon CV
+            </button>
+          </div>
+        )}
 
         {/* Step 1: Upload Files */}
         {step === 1 && (

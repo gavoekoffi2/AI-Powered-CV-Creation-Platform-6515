@@ -74,6 +74,13 @@ export const login = async (email, password) => {
 export const register = async (formData) => {
   await delay(500);
 
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email || '')) {
+    return {
+      success: false,
+      error: 'Adresse email invalide.',
+    };
+  }
+
   if (users.some(u => u.email === formData.email)) {
     return {
       success: false,
@@ -81,9 +88,11 @@ export const register = async (formData) => {
     };
   }
 
+  const nextId = users.reduce((max, u) => Math.max(max, Number(u.id) || 0), 0) + 1;
+
   const newUser = {
-    id: String(users.length + 1),
     ...formData,
+    id: String(nextId),
     isAdmin: false,
   };
 
@@ -103,6 +112,20 @@ export const register = async (formData) => {
 };
 
 /**
+ * Resolves the user matching a token, or null when the token is invalid.
+ * @param {string} token - The authentication token.
+ * @returns {object|null}
+ */
+const userFromToken = (token) => {
+    if (!token || !token.startsWith('mock-jwt-for-')) {
+        return null;
+    }
+
+    const userId = token.replace('mock-jwt-for-', '');
+    return users.find(u => u.id === userId) || null;
+};
+
+/**
  * Mock API to get user profile from a token.
  * @param {string} token - The authentication token.
  * @returns {Promise<{success: boolean, data?: {user: object}, error?: string}>}
@@ -114,12 +137,50 @@ export const getProfile = async (token) => {
         return { success: false, error: 'Invalid token.' };
     }
 
-    const userId = token.replace('mock-jwt-for-', '');
-    const user = users.find(u => u.id === userId);
+    const user = userFromToken(token);
 
     if (!user) {
         return { success: false, error: 'User not found.' };
     }
+
+    const { password: _, ...userWithoutPassword } = user;
+
+    return { success: true, data: { user: userWithoutPassword } };
+};
+
+/**
+ * Mock API to update the profile of the authenticated user.
+ * @param {string} token - The authentication token.
+ * @param {object} updates - The fields to update (name, email, phone).
+ * @returns {Promise<{success: boolean, data?: {user: object}, error?: string}>}
+ */
+export const updateProfile = async (token, updates) => {
+    await delay(400);
+
+    const user = userFromToken(token);
+
+    if (!user) {
+        return { success: false, error: 'Session expirée. Veuillez vous reconnecter.' };
+    }
+
+    const name = (updates.name || '').trim();
+    const email = (updates.email || '').trim();
+
+    if (!name) {
+        return { success: false, error: 'Le nom complet est requis.' };
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return { success: false, error: 'Adresse email invalide.' };
+    }
+
+    if (users.some(u => u.id !== user.id && u.email === email)) {
+        return { success: false, error: 'Cette adresse email est déjà utilisée.' };
+    }
+
+    user.name = name;
+    user.email = email;
+    user.phone = (updates.phone || '').trim();
 
     const { password: _, ...userWithoutPassword } = user;
 

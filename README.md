@@ -45,7 +45,27 @@ or
 yarn dev
 ```
 
-The application will be available at `http://localhost:3000`.
+The application will be available at `http://localhost:5173` (the port Vite prints on startup).
+
+### Demo accounts
+
+Authentication is backed by a **mock API** (`src/api.js`), not a real server:
+
+| Email | Mot de passe | Rôle |
+| --- | --- | --- |
+| `admin@cvai.com` | `adminpassword` | Administrateur (accès à `/admin`) |
+| `test@cvai.com` | `testpassword` | Utilisateur |
+
+Known limitations of the mock backend:
+
+- Accounts and profile changes live in memory, so registering a user or editing a
+  profile is lost when the page is reloaded. The CVs themselves are persisted in
+  `localStorage` and do survive a reload.
+- "Paiement" and the AI analysis/adaptation steps are simulated locally.
+- Downloading a CV opens the browser's print dialog (print to PDF) rather than
+  calling a server-side PDF generator.
+
+Replacing `src/api.js` with real HTTP calls is the intended next step.
 
 ### Building for Production
 
@@ -61,16 +81,13 @@ yarn build
 
 The optimized files will be located in the `dist` directory.
 
-### Running Tests
+### Linting
 
-To run the test suite, use:
+There is no automated test suite yet. The project is checked with ESLint, which
+also runs as part of `npm run build`:
 
 ```bash
-npm run test
-```
-or
-```bash
-yarn test
+npm run lint
 ```
 
 ## Technologies Used
