@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
@@ -19,6 +19,22 @@ const Payment = () => {
   const [error, setError] = useState('');
   const { cvData, markCVAsPaid } = useCV();
   const navigate = useNavigate();
+  const timers = useRef([]);
+
+  // Abandoning the page mid-payment must not keep timers alive: they would
+  // unlock the CV and navigate long after the user left.
+  useEffect(() => () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  }, []);
+
+  // Nothing to pay for twice. The `success` guard keeps the confirmation
+  // screen of the payment that just succeeded from being cut short.
+  useEffect(() => {
+    if (cvData?.isPaid && !success) {
+      navigate('/preview-cv', { replace: true });
+    }
+  }, [cvData, success, navigate]);
 
   const paymentMethods = [
     { id: 'mobile', name: 'Mobile Money', icon: FiSmartphone, description: 'MTN, Moov, Orange Money' },
@@ -67,18 +83,18 @@ const Payment = () => {
     setError('');
     setProcessing(true);
     // Simulate payment processing
-    setTimeout(() => {
+    timers.current.push(setTimeout(() => {
       setProcessing(false);
       setSuccess(true);
 
       // Unlock the CV, then open the preview which triggers the print/PDF
       // dialog on arrival.
       markCVAsPaid(cvData.id);
-      setTimeout(() => {
+      timers.current.push(setTimeout(() => {
         navigate('/preview-cv?print=1');
-      }, 2000);
+      }, 2000));
 
-    }, 3000);
+    }, 3000));
   };
 
   if (success) {

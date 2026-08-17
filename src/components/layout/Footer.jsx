@@ -21,16 +21,13 @@ const Footer = () => {
                         <p className="text-gray-300 mb-4 max-w-md">
                             La première plateforme africaine de création de CV intelligents. Créez, analysez et optimisez vos CV avec l'intelligence artificielle.
                         </p>
-                        <div className="flex space-x-4">
-                            <a href="#" className="text-gray-400 hover:text-white transition-colors">
-                                <SafeIcon icon={FiFacebook} className="w-5 h-5" />
-                            </a>
-                            <a href="#" className="text-gray-400 hover:text-white transition-colors">
-                                <SafeIcon icon={FiTwitter} className="w-5 h-5" />
-                            </a>
-                            <a href="#" className="text-gray-400 hover:text-white transition-colors">
-                                <SafeIcon icon={FiLinkedin} className="w-5 h-5" />
-                            </a>
+                        {/* No social accounts are configured yet. `href="#"` looked
+                            like a link but jumped to the top of the page, so these stay
+                            plain icons until real URLs exist. */}
+                        <div className="flex space-x-4" aria-label="Réseaux sociaux (bientôt disponibles)">
+                            <SafeIcon icon={FiFacebook} className="w-5 h-5 text-gray-500" />
+                            <SafeIcon icon={FiTwitter} className="w-5 h-5 text-gray-500" />
+                            <SafeIcon icon={FiLinkedin} className="w-5 h-5 text-gray-500" />
                         </div>
                     </div>
 

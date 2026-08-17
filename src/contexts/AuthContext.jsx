@@ -107,6 +107,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     const logout = () => {
+        api.revokeSession(token || localStorage.getItem('token'));
         setUser(null);
         setToken(null);
         localStorage.removeItem('token');

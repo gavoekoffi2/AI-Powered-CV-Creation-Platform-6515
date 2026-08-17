@@ -19,6 +19,7 @@ import Payment from './pages/Payment';
 import AdminDashboard from './pages/AdminDashboard';
 import PreviewCV from './pages/PreviewCV'; // Import new page
 import Profile from './pages/Profile';
+import LegalNotice from './pages/LegalNotice';
 
 // Context
 import { AuthProvider } from './contexts/AuthContext';
@@ -38,6 +39,8 @@ function App() {
                 <Route path="/auth" element={<Auth />} />
                 {/* Free analysis: advertised as available without an account */}
                 <Route path="/analyze-cv" element={<AnalyzeCV />} />
+                <Route path="/privacy" element={<LegalNotice title="Politique de confidentialité" />} />
+                <Route path="/terms" element={<LegalNotice title="Conditions d'utilisation" />} />
 
                 {/* Protected Routes */}
                 <Route element={<PrivateRoute />}>

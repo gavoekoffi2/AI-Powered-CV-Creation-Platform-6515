@@ -1,4 +1,10 @@
 // src/api.js
+//
+// SECURITY NOTE — this module stands in for a backend. Everything it enforces
+// (credentials, the isAdmin flag, session validity) runs in the browser, where
+// the user controls the code and the storage. It is therefore NOT a security
+// boundary: it keeps the UI honest during development, nothing more. Every
+// check below has to be re-implemented server-side before this ships.
 
 /**
  * Mocks a network delay.
@@ -6,6 +12,55 @@
  * @returns {Promise<void>}
  */
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+const SESSION_STORAGE_KEY = 'cvai:sessions';
+
+/**
+ * Session table: opaque token -> user id. Persisted so a page reload keeps the
+ * user signed in, the way a real session cookie would.
+ */
+const readSessions = () => {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeSessions = (sessions) => {
+  try {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessions));
+  } catch {
+    // Storage unavailable: the session simply does not survive a reload.
+  }
+};
+
+/**
+ * Issues an opaque, unguessable session token. The previous format embedded
+ * the user id (`mock-jwt-for-1`), which let anyone hand themselves an admin
+ * session just by typing it into localStorage.
+ */
+const createSession = (userId) => {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+
+  const sessions = readSessions();
+  sessions[token] = userId;
+  writeSessions(sessions);
+
+  return token;
+};
+
+/** Revokes a session token. */
+export const revokeSession = (token) => {
+  if (!token) return;
+  const sessions = readSessions();
+  delete sessions[token];
+  writeSessions(sessions);
+};
 
 /**
  * Mock user database.
@@ -48,8 +103,9 @@ export const login = async (email, password) => {
     };
   }
 
-  // In a real backend, you would generate a JWT here.
-  const token = `mock-jwt-for-${user.id}`;
+  // In a real backend, you would generate a signed JWT (or set an HttpOnly
+  // session cookie) here.
+  const token = createSession(user.id);
 
   const { password: _, ...userWithoutPassword } = user;
 
@@ -98,7 +154,7 @@ export const register = async (formData) => {
 
   users.push(newUser);
 
-  const token = `mock-jwt-for-${newUser.id}`;
+  const token = createSession(newUser.id);
 
   const { password: _, ...userWithoutPassword } = newUser;
 
@@ -117,11 +173,11 @@ export const register = async (formData) => {
  * @returns {object|null}
  */
 const userFromToken = (token) => {
-    if (!token || !token.startsWith('mock-jwt-for-')) {
-        return null;
-    }
+    if (!token) return null;
 
-    const userId = token.replace('mock-jwt-for-', '');
+    const userId = readSessions()[token];
+    if (!userId) return null;
+
     return users.find(u => u.id === userId) || null;
 };
 
@@ -133,14 +189,10 @@ const userFromToken = (token) => {
 export const getProfile = async (token) => {
     await delay(300);
 
-    if (!token || !token.startsWith('mock-jwt-for-')) {
-        return { success: false, error: 'Invalid token.' };
-    }
-
     const user = userFromToken(token);
 
     if (!user) {
-        return { success: false, error: 'User not found.' };
+        return { success: false, error: 'Invalid token.' };
     }
 
     const { password: _, ...userWithoutPassword } = user;

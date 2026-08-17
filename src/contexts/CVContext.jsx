@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useAuth } from './AuthContext';
 
 const CVContext = createContext();
 
-const STORAGE_KEY = 'cvai:cv-state';
+const STORAGE_PREFIX = 'cvai:cv-state';
 
 export const useCV = () => {
   const context = useContext(CVContext);
@@ -13,12 +14,19 @@ export const useCV = () => {
 };
 
 /**
+ * CVs are stored per user id. A single storage key would show the previous
+ * user's CVs to whoever signs in next on a shared browser.
+ */
+const storageKeyFor = (userId) => (userId ? `${STORAGE_PREFIX}:${userId}` : null);
+
+/**
  * Reads the persisted CV state. Returns an empty state when nothing is stored
  * or when the stored payload is unusable (corrupted, quota-cleared, ...).
  */
-const readStoredState = () => {
+const readStoredState = (key) => {
+  if (!key) return { cvData: null, cvHistory: [] };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return { cvData: null, cvHistory: [] };
     const parsed = JSON.parse(raw);
     return {
@@ -31,20 +39,43 @@ const readStoredState = () => {
 };
 
 export const CVProvider = ({ children }) => {
-  const [{ cvData: initialCvData, cvHistory: initialHistory }] = useState(readStoredState);
-  const [cvData, setCvData] = useState(initialCvData);
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [cvHistory, setCvHistory] = useState(initialHistory);
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const storageKey = storageKeyFor(userId);
 
-  // Persist across reloads: the auth token survives a refresh, so the CVs
-  // attached to that session have to survive it too.
+  const [cvData, setCvData] = useState(null);
+  const [analysisResult, setAnalysisResult] = useState(null);
+  const [cvHistory, setCvHistory] = useState([]);
+  const [storageError, setStorageError] = useState('');
+
+  // Load the signed-in user's CVs, and drop them from memory on sign-out.
   useEffect(() => {
+    const stored = readStoredState(storageKey);
+    setCvData(stored.cvData);
+    setCvHistory(stored.cvHistory);
+    setStorageError('');
+  }, [storageKey]);
+
+  /**
+   * Write-through persistence. Writing from an effect would race with the
+   * load above and could overwrite one user's CVs with another's, so every
+   * mutation persists the state it just produced.
+   */
+  const commit = (nextCvData, nextHistory) => {
+    setCvData(nextCvData);
+    setCvHistory(nextHistory);
+
+    if (!storageKey) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ cvData, cvHistory }));
+      localStorage.setItem(storageKey, JSON.stringify({ cvData: nextCvData, cvHistory: nextHistory }));
+      setStorageError('');
     } catch {
-      // Storage full or unavailable (private mode): keep working in memory.
+      // Most often the 5 MB quota, blown by an embedded photo.
+      setStorageError(
+        "Vos CV n'ont pas pu être enregistrés localement (espace de stockage insuffisant). Utilisez une photo plus légère ou supprimez d'anciens CV."
+      );
     }
-  }, [cvData, cvHistory]);
+  };
 
   const saveCV = (data) => {
     const newCV = {
@@ -53,14 +84,14 @@ export const CVProvider = ({ children }) => {
       createdAt: new Date().toISOString(),
       isPaid: false
     };
-    setCvData(newCV);
-    setCvHistory(prev => [newCV, ...prev]);
+    commit(newCV, [newCV, ...cvHistory]);
     return newCV;
   };
 
   const updateCV = (cvId, updates) => {
-    setCvHistory(prev => prev.map(cv => (cv.id === cvId ? { ...cv, ...updates } : cv)));
-    setCvData(prev => (prev && prev.id === cvId ? { ...prev, ...updates } : prev));
+    const nextHistory = cvHistory.map(cv => (cv.id === cvId ? { ...cv, ...updates } : cv));
+    const nextCvData = cvData && cvData.id === cvId ? { ...cvData, ...updates } : cvData;
+    commit(nextCvData, nextHistory);
   };
 
   const markCVAsPaid = (cvId) => {
@@ -68,20 +99,22 @@ export const CVProvider = ({ children }) => {
   };
 
   const selectCV = (cv) => {
-    setCvData(cv);
+    commit(cv, cvHistory);
   };
 
   const deleteCV = (cvId) => {
-    setCvHistory(prev => prev.filter(cv => cv.id !== cvId));
-    setCvData(prev => (prev && prev.id === cvId ? null : prev));
+    const nextHistory = cvHistory.filter(cv => cv.id !== cvId);
+    const nextCvData = cvData && cvData.id === cvId ? null : cvData;
+    commit(nextCvData, nextHistory);
   };
 
   const clearCVs = () => {
     setCvData(null);
     setAnalysisResult(null);
     setCvHistory([]);
+    setStorageError('');
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      if (storageKey) localStorage.removeItem(storageKey);
     } catch {
       // Nothing to clean up if storage is unavailable.
     }
@@ -142,6 +175,7 @@ export const CVProvider = ({ children }) => {
     cvData,
     analysisResult,
     cvHistory,
+    storageError,
     saveCV,
     updateCV,
     markCVAsPaid,
@@ -151,7 +185,6 @@ export const CVProvider = ({ children }) => {
     analyzeCV,
     generateCV,
     adaptCVToJob,
-    setCvData,
     setAnalysisResult
   };
 

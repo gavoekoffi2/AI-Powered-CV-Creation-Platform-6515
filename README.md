@@ -56,6 +56,28 @@ Authentication is backed by a **mock API** (`src/api.js`), not a real server:
 | `admin@cvai.com` | `adminpassword` | Administrateur (accès à `/admin`) |
 | `test@cvai.com` | `testpassword` | Utilisateur |
 
+### ⚠️ Security status
+
+**There is no server, so there is no security yet.** Authentication, the
+`isAdmin` flag, the route guards and the "CV payé" state are all enforced by
+JavaScript running in the user's own browser, against data stored in that
+browser. Anyone can open the developer console and change any of it.
+
+Concretely, before this goes to production the following must move server-side:
+
+- **Authentication and sessions.** Session tokens are random and opaque (they no
+  longer embed the user id, which previously let anyone grant themselves an
+  admin session by typing `mock-jwt-for-1` into `localStorage`), but the session
+  table itself lives in the browser.
+- **Authorization.** `/admin` is guarded in the router only. The API must
+  re-check the caller's role on every request.
+- **Payment.** `isPaid` is a client-side flag. Unlocking a download has to be
+  decided by the payment provider's webhook, server-side.
+- **Password storage.** The mock keeps demo passwords in plain text in
+  `src/api.js`; a real backend must store salted hashes and never return them.
+- **Personal data.** CVs are kept unencrypted in `localStorage`, namespaced per
+  user id and cleared on logout — adequate for a demo, not for real CVs.
+
 Known limitations of the mock backend:
 
 - Accounts and profile changes live in memory, so registering a user or editing a

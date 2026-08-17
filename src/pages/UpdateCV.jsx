@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
@@ -19,6 +19,9 @@ const UpdateCV = () => {
     const { cvData, selectCV } = useCV();
     const [step, setStep] = useState(cvData ? 2 : 1); // 1: Source, 2: Instructions, 3: Review
     const navigate = useNavigate();
+    const timer = useRef(null);
+
+    useEffect(() => () => clearTimeout(timer.current), []);
 
     const sourceLabel = cvData
         ? `${cvData.personalInfo?.firstName || ''} ${cvData.personalInfo?.lastName || ''}`.trim() || 'CV de votre compte'
@@ -62,7 +65,7 @@ const UpdateCV = () => {
 
         // Simulate AI processing, then hand the resulting draft to the editor so
         // the user can review it before generating and paying.
-        setTimeout(() => {
+        timer.current = setTimeout(() => {
             const requestedChanges = [
                 updateInstructions.trim(),
                 ...modifications

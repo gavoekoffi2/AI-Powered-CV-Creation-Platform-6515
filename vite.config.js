@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   base: './',
   resolve: {
@@ -10,8 +10,10 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src')
     }
   },
-   build: {
+  build: {
     outDir: 'dist',
-    sourcemap: true
+    // Source maps used to be published alongside the bundle, exposing the whole
+    // application source. Emit them only for non-production builds.
+    sourcemap: mode !== 'production'
   },
-});
+}));

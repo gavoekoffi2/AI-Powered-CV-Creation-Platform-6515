@@ -6,8 +6,37 @@ import ReactECharts from 'echarts-for-react';
 
 const { FiUsers, FiFileText, FiDollarSign, FiTrendingUp, FiSettings, FiDownload, FiEye, FiEdit } = FiIcons;
 
+/**
+ * Builds a CSV file from a list of rows and hands it to the browser.
+ * Values are quoted and internal quotes doubled, so a comma or a quote in the
+ * data cannot break the column layout.
+ */
+const downloadCsv = (filename, columns, rows) => {
+    const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const csv = [
+        columns.map(col => escape(col.label)).join(','),
+        ...rows.map(row => columns.map(col => escape(row[col.key])).join(','))
+    ].join('\n');
+
+    // The BOM makes Excel open UTF-8 accents correctly.
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+};
+
 const AdminDashboard = () => {
     const [activeTab, setActiveTab] = useState('overview');
+    const [settings, setSettings] = useState({
+        price: '500',
+        contactEmail: 'contact@cvintelligence.tg',
+        maintenance: false
+    });
 
     // Mock data
     const stats = [
@@ -67,6 +96,14 @@ const AdminDashboard = () => {
                     <h1 className="text-3xl font-bold text-gray-900">Tableau de bord Administrateur</h1>
                     <p className="text-gray-600 mt-2">Gérez votre plateforme CV Intelligence</p>
                 </motion.div>
+
+                {/* Never let an administrator mistake placeholder figures for
+                    real business metrics. */}
+                <div className="mb-8 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg">
+                    <strong className="font-semibold">Données de démonstration.</strong>{' '}
+                    Les chiffres, utilisateurs et paiements affichés sur cette page sont fictifs :
+                    ils seront remplacés par les données réelles une fois le backend connecté.
+                </div>
 
                 {/* Tabs */}
                 <div className="mb-8">
@@ -176,7 +213,15 @@ const AdminDashboard = () => {
                     >
                         <div className="flex items-center justify-between mb-6">
                             <h3 className="text-lg font-semibold text-gray-900">Gestion des utilisateurs</h3>
-                            <button className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
+                            <button
+                                onClick={() => downloadCsv('utilisateurs.csv', [
+                                    { key: 'name', label: 'Nom' },
+                                    { key: 'email', label: 'Email' },
+                                    { key: 'date', label: "Date d'inscription" },
+                                    { key: 'cvCount', label: 'CV créés' }
+                                ], recentUsers)}
+                                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+                            >
                                 Exporter
                             </button>
                         </div>
@@ -219,7 +264,16 @@ const AdminDashboard = () => {
                     >
                         <div className="flex items-center justify-between mb-6">
                             <h3 className="text-lg font-semibold text-gray-900">Gestion des paiements</h3>
-                            <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2">
+                            <button
+                                onClick={() => downloadCsv('paiements.csv', [
+                                    { key: 'user', label: 'Utilisateur' },
+                                    { key: 'amount', label: 'Montant' },
+                                    { key: 'method', label: 'Méthode' },
+                                    { key: 'date', label: 'Date' },
+                                    { key: 'status', label: 'Statut' }
+                                ], recentPayments)}
+                                className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2"
+                            >
                                 <SafeIcon icon={FiDownload} className="w-4 h-4" />
                                 <span>Rapport</span>
                             </button>
@@ -266,23 +320,53 @@ const AdminDashboard = () => {
                             <h3 className="text-lg font-semibold text-gray-900 mb-6">Paramètres de la plateforme</h3>
                             <div className="space-y-6">
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">Prix du CV (FCFA)</label>
-                                    <input type="number" defaultValue="500" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                                    <label htmlFor="cv-price" className="block text-sm font-medium text-gray-700 mb-2">Prix du CV (FCFA)</label>
+                                    <input
+                                        id="cv-price"
+                                        type="number"
+                                        min="0"
+                                        value={settings.price}
+                                        onChange={(e) => setSettings(prev => ({ ...prev, price: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">Email de contact</label>
-                                    <input type="email" defaultValue="contact@cvintelligence.tg" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                                    <label htmlFor="contact-email" className="block text-sm font-medium text-gray-700 mb-2">Email de contact</label>
+                                    <input
+                                        id="contact-email"
+                                        type="email"
+                                        value={settings.contactEmail}
+                                        onChange={(e) => setSettings(prev => ({ ...prev, contactEmail: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">Maintenance mode</label>
                                     <div className="flex items-center">
-                                        <input type="checkbox" className="h-4 w-4 text-blue-600 rounded" />
-                                        <span className="ml-2 text-gray-700">Activer le mode maintenance</span>
+                                        <input
+                                            id="maintenance"
+                                            type="checkbox"
+                                            checked={settings.maintenance}
+                                            onChange={(e) => setSettings(prev => ({ ...prev, maintenance: e.target.checked }))}
+                                            className="h-4 w-4 text-blue-600 rounded"
+                                        />
+                                        <label htmlFor="maintenance" className="ml-2 text-gray-700">Activer le mode maintenance</label>
                                     </div>
                                 </div>
-                                <button className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors">
-                                    Sauvegarder les paramètres
-                                </button>
+                                {/* Saving platform settings needs a server: leaving an enabled
+                                    button that silently drops the changes is worse than saying so. */}
+                                <div>
+                                    <button
+                                        disabled
+                                        title="Nécessite le backend"
+                                        className="bg-blue-600 text-white px-6 py-3 rounded-lg opacity-50 cursor-not-allowed"
+                                    >
+                                        Sauvegarder les paramètres
+                                    </button>
+                                    <p className="text-sm text-gray-500 mt-2">
+                                        L'enregistrement des paramètres sera disponible une fois le backend connecté.
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     </motion.div>

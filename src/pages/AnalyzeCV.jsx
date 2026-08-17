@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
@@ -18,6 +18,9 @@ const AnalyzeCV = () => {
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState('');
   const { analysisResult, analyzeCV } = useCV();
+  const timer = useRef(null);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const handleFileChange = (selectedFile) => {
     if (!selectedFile) return;
@@ -57,7 +60,7 @@ const AnalyzeCV = () => {
   const handleAnalyze = async () => {
     if (!file) return;
     setAnalyzing(true);
-    setTimeout(() => {
+    timer.current = setTimeout(() => {
       analyzeCV(file);
       setAnalyzing(false);
     }, 2000);

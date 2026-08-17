@@ -19,8 +19,11 @@ const formatCreatedAt = (value) => {
 
 const Dashboard = () => {
     const { user, logout } = useAuth();
-    const { cvHistory, deleteCV, selectCV, clearCVs, analysisResult } = useCV();
-    const [selectedCV, setSelectedCV] = useState(null);
+    const { cvHistory, deleteCV, selectCV, clearCVs, analysisResult, storageError } = useCV();
+    // Hold the id, not the object: a stored snapshot goes stale as soon as the
+    // CV is edited or paid for, and would keep showing the old version.
+    const [selectedCVId, setSelectedCVId] = useState(null);
+    const selectedCV = cvHistory.find(cv => cv.id === selectedCVId) || null;
     const navigate = useNavigate();
 
     const adaptedCVs = cvHistory.filter(cv => typeof cv.matchScore === 'number');
@@ -54,8 +57,8 @@ const Dashboard = () => {
     const handleDelete = (cvId) => {
         if (window.confirm('Voulez-vous vraiment supprimer ce CV ?')) {
             deleteCV(cvId);
-            if (selectedCV?.id === cvId) {
-                setSelectedCV(null);
+            if (selectedCVId === cvId) {
+                setSelectedCVId(null);
             }
         }
     };
@@ -88,6 +91,12 @@ const Dashboard = () => {
                         </button>
                     </div>
                 </motion.div>
+
+                {storageError && (
+                    <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+                        {storageError}
+                    </div>
+                )}
 
                 {/* Stats */}
                 <motion.div
@@ -133,7 +142,7 @@ const Dashboard = () => {
                                     <div
                                         key={cv.id}
                                         className={`border rounded-lg p-4 cursor-pointer transition-colors ${selectedCV?.id === cv.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
-                                        onClick={() => setSelectedCV(cv)}
+                                        onClick={() => setSelectedCVId(cv.id)}
                                     >
                                         <div className="flex items-center justify-between">
                                             <div className="flex-1">

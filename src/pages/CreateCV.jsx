@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
@@ -12,6 +12,9 @@ const {
 } = FiIcons;
 
 const MAX_PHOTO_SIZE = 2 * 1024 * 1024; // 2 MB
+// Explicit allowlist: `image/*` would also let through SVG, which can carry
+// scripts, and exotic formats the CV templates cannot render.
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const emptyForm = () => ({
   personalInfo: {
@@ -63,6 +66,16 @@ const CreateCV = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  // Landing on ?new=1 from a page that is already the editor does not remount
+  // the component, so the form has to be reset explicitly.
+  useEffect(() => {
+    if (startBlank) {
+      setFormData(emptyForm());
+      setCurrentStep(0);
+      setError('');
+    }
+  }, [startBlank]);
+
   const steps = [
     { title: 'Choisir un modèle', icon: FiLayout },
     { title: 'Informations personnelles', icon: FiUser },
@@ -92,8 +105,8 @@ const CreateCV = () => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setError('La photo doit être un fichier image.');
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+      setError('La photo doit être une image JPEG, PNG ou WebP.');
       return;
     }
     if (file.size > MAX_PHOTO_SIZE) {
@@ -267,12 +280,12 @@ const CreateCV = () => {
               </label>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <input type="text" value={formData.personalInfo.firstName} onChange={(e) => handleInputChange('personalInfo', 'firstName', e.target.value)} placeholder="Prénom" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
-              <input type="text" value={formData.personalInfo.lastName} onChange={(e) => handleInputChange('personalInfo', 'lastName', e.target.value)} placeholder="Nom" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
+              <input type="text" aria-label="Prénom" value={formData.personalInfo.firstName} onChange={(e) => handleInputChange('personalInfo', 'firstName', e.target.value)} placeholder="Prénom *" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
+              <input type="text" aria-label="Nom" value={formData.personalInfo.lastName} onChange={(e) => handleInputChange('personalInfo', 'lastName', e.target.value)} placeholder="Nom *" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
             </div>
-            <input type="text" value={formData.personalInfo.title} onChange={(e) => handleInputChange('personalInfo', 'title', e.target.value)} placeholder="Titre (ex: Développeur Web)" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
+            <input type="text" aria-label="Titre professionnel" value={formData.personalInfo.title} onChange={(e) => handleInputChange('personalInfo', 'title', e.target.value)} placeholder="Titre (ex: Développeur Web) *" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
             <textarea value={formData.summary} onChange={(e) => setFormData(prev => ({...prev, summary: e.target.value}))} placeholder="Résumé de votre profil..." rows="4" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
-            <input type="email" value={formData.personalInfo.email} onChange={(e) => handleInputChange('personalInfo', 'email', e.target.value)} placeholder="Email" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
+            <input type="email" aria-label="Email" value={formData.personalInfo.email} onChange={(e) => handleInputChange('personalInfo', 'email', e.target.value)} placeholder="Email *" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
             <input type="tel" value={formData.personalInfo.phone} onChange={(e) => handleInputChange('personalInfo', 'phone', e.target.value)} placeholder="Téléphone" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
             <input type="text" value={formData.personalInfo.address} onChange={(e) => handleInputChange('personalInfo', 'address', e.target.value)} placeholder="Adresse" className="w-full px-4 py-3 border border-gray-300 rounded-lg" />
           </div>

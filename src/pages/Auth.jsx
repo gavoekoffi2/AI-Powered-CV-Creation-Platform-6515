@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
 import SafeIcon from '../common/SafeIcon';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,15 +10,23 @@ const { FiMail, FiLock, FiUser, FiPhone, FiEye, FiEyeOff } = FiIcons;
 const Auth = () => {
   const [isLogin, setIsLogin] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
-  const [formData, setFormData] = useState({ email: '', password: '', name: '', phone: '' });
+  const [formData, setFormData] = useState({ email: '', password: '', confirmPassword: '', name: '', phone: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = location.state?.from || '/dashboard';
 
   const handleChange = (e) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
     setError('');
+  };
+
+  const toggleMode = () => {
+    setIsLogin(prev => !prev);
+    setError('');
+    setFormData(prev => ({ ...prev, password: '', confirmPassword: '' }));
   };
 
   const validateForm = () => {
@@ -26,17 +34,31 @@ const Auth = () => {
       setError('L\'email est requis.');
       return false;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      setError('Adresse email invalide.');
+      return false;
+    }
     if (!formData.password) {
       setError('Le mot de passe est requis.');
       return false;
     }
-    if (formData.password.length < 8) {
+
+    // The length rule belongs to account creation only. Enforcing it on login
+    // locks out any existing account whose password is shorter, and tells an
+    // attacker what the policy is before they even authenticate.
+    if (!isLogin) {
+      if (formData.password.length < 8) {
         setError('Le mot de passe doit contenir au moins 8 caractères.');
         return false;
-    }
-    if (!isLogin && !formData.name) {
-      setError('Le nom complet est requis.');
-      return false;
+      }
+      if (formData.password !== formData.confirmPassword) {
+        setError('Les deux mots de passe ne correspondent pas.');
+        return false;
+      }
+      if (!formData.name.trim()) {
+        setError('Le nom complet est requis.');
+        return false;
+      }
     }
     return true;
   };
@@ -53,11 +75,12 @@ const Auth = () => {
       if (isLogin) {
         result = await login(formData.email, formData.password);
       } else {
-        result = await register(formData);
+        const { confirmPassword: _, ...registration } = formData;
+        result = await register(registration);
       }
 
       if (result.success) {
-        navigate('/dashboard');
+        navigate(redirectTo, { replace: true });
       } else {
         setError(result.error || 'Une erreur est survenue.');
       }
@@ -166,12 +189,38 @@ const Auth = () => {
                     className="block w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     placeholder="Mot de passe"
                 />
-                 <button type="button" className="absolute inset-y-0 right-0 pr-3 flex items-center" onClick={() => setShowPassword(!showPassword)}>
+                 <button
+                    type="button"
+                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                    onClick={() => setShowPassword(!showPassword)}
+                 >
                     <SafeIcon icon={showPassword ? FiEyeOff : FiEye} className="h-5 w-5 text-gray-400 hover:text-gray-600" />
                 </button>
             </div>
           </div>
-          
+
+          {!isLogin && (
+            <div>
+              <label htmlFor="confirmPassword" className="sr-only">Confirmer le mot de passe</label>
+              <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <SafeIcon icon={FiLock} className="h-5 w-5 text-gray-400" />
+                  </div>
+                  <input
+                      id="confirmPassword"
+                      name="confirmPassword"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={formData.confirmPassword}
+                      onChange={handleChange}
+                      className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Confirmer le mot de passe"
+                  />
+              </div>
+            </div>
+          )}
+
           <div>
             <button
               type="submit"
@@ -185,7 +234,7 @@ const Auth = () => {
           <div className="text-center">
             <button
                 type="button"
-                onClick={() => setIsLogin(!isLogin)}
+                onClick={toggleMode}
                 className="text-blue-600 hover:text-blue-700 font-medium"
             >
                 {isLogin ? "Pas encore de compte ? S'inscrire" : "Déjà un compte ? Se connecter"}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import * as FiIcons from 'react-icons/fi';
@@ -19,6 +19,9 @@ const AdaptCV = () => {
   const [step, setStep] = useState(1);
   const { adaptCVToJob, cvData } = useCV();
   const navigate = useNavigate();
+  const timer = useRef(null);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   /** Validates a PDF upload, returning an error message or ''. */
   const validatePdf = (file) => {
@@ -53,7 +56,7 @@ const AdaptCV = () => {
   const handleAdaptation = async () => {
     setProcessing(true);
     // Simulate AI processing
-    setTimeout(() => {
+    timer.current = setTimeout(() => {
       const score = Math.floor(Math.random() * 20) + 80;
       setMatchScore(score);
       setProcessing(false);
